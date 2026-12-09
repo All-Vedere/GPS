@@ -175,6 +175,7 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 
 <section id="sheet">
   <div id="vIdle" class="card">
+    <button class="btn" id="livre" style="width:100%;margin-bottom:12px;border-color:#1f4a33;color:var(--ac)">Rodar livre — só o painel, sem destino</button>
     <div class="lbl" style="margin-bottom:8px">Favoritos</div>
     <div id="favs"></div>
   </div>
@@ -355,7 +356,10 @@ function onPos(p,spd,hd,acc){
   if(pendente&&modo!=='nav'){const q=pendente;pendente=null;escolher(q.p,q.nome);}
   const kmh=Math.round(vel*3.6);setGauge(kmh);checaLimite(kmh);calcLean();pintaLean();
   let alvo=p;
-  if(modo==='nav'){const sp=navegar(acc||10);if(sp)alvo=sp;}
+  if(modo==='nav'&&rota){const sp=navegar(acc||10);if(sp)alvo=sp;}
+  else if(modo==='nav'&&livre){
+    if(livre.ult&&vel>1.5){const d=dist(livre.ult,p);if(d<300)livre.m+=d;}
+    livre.ult=p;livre.vmax=Math.max(livre.vmax,vel);buscaLimite();pintaLivre();}
   else if(seguir&&modo==='idle')map.easeTo({center:p,duration:800});
   animar(alvo,head);
 }
@@ -582,6 +586,9 @@ async function recalcular(){
 }
 function encerrar(){
   if(sim){clearInterval(sim);sim=null;}
+  if(livre){clearInterval(livre.relogio);const km=(livre.m/1000).toFixed(1).replace('.',','),min=Math.round((Date.now()-livre.t0)/60000);
+    toast(`Passeio: ${km} km em ${min} min · máx ${Math.round(livre.vmax*3.6)} km/h`);livre=null;}
+  if(gKmMax)montaGM();
   store.set('rumo_ativa',null);document.body.classList.remove('nav','over');lim={v:null,at:null,t:0,busy:false,st:null};limWays=null;pintaLimite();$('gMan').classList.remove('alerta');modo='idle';rota=null;dest=null;desenhar();pin.remove();soltarTela();
   $('man').classList.add('hide');$('bwrap').classList.remove('hide');mostrar('idle');seguir=true;camera(true);
 }
@@ -640,7 +647,7 @@ $('som').onclick=()=>{mudo=!mudo;store.set('rumo_mudo',mudo);pintaSom();if(mudo)
 let trava=null;
 async function pedirTela(){try{trava=await navigator.wakeLock?.request('screen');}catch(e){}}
 function soltarTela(){try{trava?.release();}catch(e){}trava=null;}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')iniciaGPS();if(document.visibilityState==='visible'&&modo==='nav'){pedirTela();seguir=true;if(pos)navegar(10);}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')iniciaGPS();if(document.visibilityState==='visible'&&modo==='nav'){pedirTela();seguir=true;if(pos&&rota)navegar(10);}});
 
 
 /* ---------- mostradores ---------- */
@@ -662,10 +669,31 @@ function mostrador(el,o){
 }
 const gS=mostrador($('gSpd'),{max:180,step:10,lbl:20,red:[160,180],big:40,sub:'km/h',
   extra:'<g id="limMark" class="grot" style="opacity:0"><line x1="176" y1="100" x2="197" y2="100" stroke="#ff3b3b" stroke-width="4" stroke-linecap="round"/></g><g id="limSign" class="nolim"><circle cx="100" cy="158" r="15" fill="#fff" stroke="#e01b1b" stroke-width="4.5"/><text id="limTxt" x="100" y="163">--</text></g><text id="limSt" class="gsm" x="100" y="186"></text>'});
-const gM=mostrador($('gMan'),{max:500,step:25,lbl:250,red:[0,20],big:34,sub:'metros até a manobra',
-  extra:'<g id="mArrow" transform="translate(88 140) scale(.38)" style="color:var(--ac)"></g>'});
+let gM,gKmMax=0;
+function montaGM(){gM=mostrador($('gMan'),{max:500,step:25,lbl:250,red:[0,20],big:34,sub:'metros até a manobra',
+  extra:'<g id="mArrow" transform="translate(88 140) scale(.38)" style="color:var(--ac)"></g>'});gKmMax=0;}
+montaGM();
+/* modo rodar livre: mostrador de km rodados no lugar da manobra */
+let livre=null;
+function montaGKm(max){gKmMax=max;gM=mostrador($('gMan'),{max,step:max/20,lbl:max/2,red:[0,0],big:34,sub:'km rodados'});}
+function pintaLivre(){
+  if(!livre)return;const km=livre.m/1000;
+  const max=km<100?100:Math.ceil(km/100)*100+100;if(max!==gKmMax)montaGKm(max);
+  const min=Math.floor((Date.now()-livre.t0)/60000),tp=Math.floor(min/60)+':'+String(min%60).padStart(2,'0');
+  gM.set(km,km.toFixed(1).replace('.',','));gM.sub('km rodados · '+tp);
+  $('nc').textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  $('nr').textContent=tp+' · máx '+Math.round(livre.vmax*3.6)+' km/h';
+}
+function iniciarLivre(){
+  pedirTela();falar('');document.body.classList.add('nav');try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();}catch(e){}
+  livre={m:0,t0:Date.now(),vmax:0,ult:pos};modo='nav';rota=null;dest=null;seguir=true;leanMax=[0,0];lean=0;
+  $('bwrap').classList.add('hide');$('man').classList.add('hide');$('res').classList.add('hide');mostrar('nav');
+  montaGKm(100);pintaLivre();recolheBarras();buscaLimite();camera(true);
+  livre.relogio=setInterval(pintaLivre,15000);
+}
 function setGauge(k){gS.set(k);}
 function setManobra(m,svg){
+  if(livre)return;
   const km=m>=1000;gM.set(Math.min(m,500),km?(m/1000).toFixed(1).replace('.',','):String(m<100?Math.round(m):Math.round(m/10)*10));
   gM.sub(km?'km até a manobra':'metros até a manobra');$('gMan').classList.toggle('alerta',m<=20);
   if(svg!=null)$('mArrow').innerHTML=svg;
@@ -813,6 +841,7 @@ function mostrar(v){
   const h=$('sheet').offsetHeight;$('centro').style.bottom=(h+10)+'px';
 }
 $('iniciar').onclick=()=>iniciar(false);
+$('livre').onclick=iniciarLivre;
 $('simular').onclick=()=>iniciar(true);
 $('cancelar').onclick=()=>{modo='idle';rota=null;dest=null;desenhar();pin.remove();mostrar('idle');camera(true);};
 $('sair').onclick=()=>{falar('');speechSynthesis?.cancel();encerrar();};
