@@ -224,13 +224,27 @@ map.on('zoomstart',e=>{if(e.originalEvent&&modo==='nav'){seguir=false;}});
 $('centro').onclick=()=>{seguir=true;if(pos)camera(true);};
 
 /* ---------- GPS ---------- */
-if('geolocation' in navigator){
-  navigator.geolocation.watchPosition(p=>{if(sim)return;const c=p.coords;let sp=c.speed;
-    if((sp==null||isNaN(sp))&&pos&&lastT){const dt=(p.timestamp-lastT)/1000;if(dt>0)sp=dist(pos,[c.longitude,c.latitude])/dt;}
-    lastT=p.timestamp;onPos([c.longitude,c.latitude],sp,c.heading,c.accuracy);},
-    e=>toast(e.code===1?'Permita o acesso à localização nas configurações':'Sem sinal de GPS'),
-    {enableHighAccuracy:true,maximumAge:0,timeout:20000});
-}else toast('Este aparelho não tem GPS disponível');
+let watchId=null,ultFixT=0,pendente=null,gpsErroT=0;
+function gpsOk(p){
+  if(sim)return;ultFixT=Date.now();const c=p.coords;let sp=c.speed;
+  if((sp==null||isNaN(sp))&&pos&&lastT){const dt=(p.timestamp-lastT)/1000;if(dt>0)sp=dist(pos,[c.longitude,c.latitude])/dt;}
+  lastT=p.timestamp;
+  try{onPos([c.longitude,c.latitude],sp,c.heading,c.accuracy);}catch(e){console.error(e);}
+}
+function gpsErro(e){
+  if(e.code===1){toast('Localização bloqueada. Ajustes > Privacidade > Serviços de Localização > Sites do Safari > Durante o Uso');return;}
+  if(Date.now()-gpsErroT>15000){gpsErroT=Date.now();toast('Procurando sinal de GPS…');}
+  setTimeout(iniciaGPS,3000);
+}
+function iniciaGPS(){
+  if(!('geolocation' in navigator)){toast('Este aparelho não tem GPS disponível');return;}
+  const g=navigator.geolocation;
+  if(watchId!=null)try{g.clearWatch(watchId);}catch(e){}
+  watchId=g.watchPosition(gpsOk,gpsErro,{enableHighAccuracy:true,maximumAge:3000,timeout:15000});
+  if(!pos)g.getCurrentPosition(p=>{if(!pos)gpsOk(p);},()=>{},{enableHighAccuracy:false,maximumAge:120000,timeout:10000});
+}
+iniciaGPS();
+setInterval(()=>{if(!sim&&Date.now()-ultFixT>20000)iniciaGPS();},20000);
 
 let primeiro=true,lastT=0;
 function onPos(p,spd,hd,acc){
@@ -240,6 +254,7 @@ function onPos(p,spd,hd,acc){
   if(primeiro){primeiro=false;map.jumpTo({center:p,zoom:15});
     const at=store.get('rumo_ativa',null);
     if(at&&Date.now()-at.t<3*3600e3&&modo==='idle'){escolher(at.p,at.nome);toast('Navegação interrompida. Toque em Iniciar para retomar.');}}
+  if(pendente&&modo!=='nav'){const q=pendente;pendente=null;escolher(q.p,q.nome);}
   const kmh=Math.round(vel*3.6);setGauge(kmh);checaLimite(kmh);
   let alvo=p;
   if(modo==='nav'){const sp=navegar(acc||10);if(sp)alvo=sp;}
@@ -253,8 +268,8 @@ function animar(p,h){
   const agora=performance.now();
   an.dur=ultFix?Math.max(250,Math.min(1600,agora-ultFix)):0;ultFix=agora;
   an.de=cur||p;an.para=p;an.hDe=curH;an.hPara=h;an.t0=agora;
-  if(!cur){cur=p;curH=h;}
-  eu.addTo(map);if(!raf)raf=requestAnimationFrame(quadro);
+  if(!cur){cur=p;curH=h;eu.setLngLat(p).setRotation(h);}
+  if(!eu._map)eu.addTo(map);if(!raf)raf=requestAnimationFrame(quadro);
 }
 function quadro(now){
   const k=an.dur?Math.min(1,(now-an.t0)/an.dur):1;
@@ -346,7 +361,7 @@ function progresso(f){
 }
 async function escolher(p,nome){
   dest={p,nome};pin.setLngLat(p).addTo(map);
-  if(!pos){toast('Aguardando sinal do GPS…');return;}
+  if(!pos){pendente={p,nome};toast('Aguardando o GPS… a rota aparece assim que o sinal chegar');iniciaGPS();return;}
   modo='prev';$('pnome').textContent=nome;mostrar('prev');$('pt').textContent='…';$('pd').textContent='…';$('pc').textContent='…';
   try{rota=await pedirRota(pos,p);}catch(e){toast('Não foi possível traçar a rota');return;}
   desenhar();
@@ -468,7 +483,7 @@ $('som').onclick=()=>{mudo=!mudo;store.set('rumo_mudo',mudo);pintaSom();if(mudo)
 let trava=null;
 async function pedirTela(){try{trava=await navigator.wakeLock?.request('screen');}catch(e){}}
 function soltarTela(){try{trava?.release();}catch(e){}trava=null;}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&modo==='nav'){pedirTela();seguir=true;if(pos)navegar(10);}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')iniciaGPS();if(document.visibilityState==='visible'&&modo==='nav'){pedirTela();seguir=true;if(pos)navegar(10);}});
 
 
 /* ---------- velocímetro ---------- */
