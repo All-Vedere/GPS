@@ -138,6 +138,12 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 #gpsBox{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;width:min(320px,86vw);background:#141b22;border:1px solid #5a1e16;border-radius:18px;padding:18px;text-align:center;box-shadow:0 20px 50px #000c;display:flex;flex-direction:column;gap:8px}
 #gpsBox.hide{display:none}#gpsBox b{font-size:18px;color:#ff8f7a}#gpsBox span{color:var(--mut);font-size:14px}
 #gpsBtn{margin-top:6px;height:52px;border-radius:14px;background:var(--ac);color:#03170b;font-weight:700;font-size:17px}
+#dlg{position:fixed;inset:0;z-index:20;background:#000a;display:grid;place-items:center;padding:16px}
+#dlg.hide{display:none}
+.dbox{width:min(360px,100%);background:#141b22;border:1px solid #1e2a33;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:8px}
+.dbox b{font-size:19px}.dbox span{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dlgIn{height:50px;border-radius:12px;border:1px solid #2a313b;background:#0d1116;color:var(--ink);font:inherit;font-size:17px;padding:0 14px;outline:none}
+#dlgIn:focus{border-color:var(--ac)}
 </style>
 </head>
 <body>
@@ -200,6 +206,13 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 <div id="gSpd" class="gz"></div>
 <div id="gDir"><div id="gMan" class="gz"></div><div id="gLean" class="gz"></div></div>
 <div id="alerta"></div>
+<div id="dlg" class="hide"><div class="dbox">
+  <b id="dlgT">Salvar favorito</b><span id="dlgEnd"></span>
+  <label for="dlgIn" class="lbl">Apelido</label>
+  <input id="dlgIn" maxlength="30" autocomplete="off" enterkeyhint="done">
+  <div class="row"><button class="btn go" id="dlgOk">Salvar</button><button class="btn" id="dlgNo">Cancelar</button></div>
+  <button class="btn" id="dlgDel" style="color:#ff8f7a">Excluir favorito</button>
+</div></div>
 <div id="gpsBox" class="hide"><b>GPS bloqueado</b><span id="gpsMsg">O iPhone negou a localização para o app.</span><button id="gpsBtn">Ativar GPS</button></div>
 <div id="toast"></div>
 
@@ -326,10 +339,15 @@ $('gpsBtn').onclick=()=>{
 iniciaGPS();
 setInterval(()=>{if(!sim&&Date.now()-ultFixT>20000)iniciaGPS();},20000);
 
-let primeiro=true,lastT=0;
+let primeiro=true,lastT=0,arranque=0;
 function onPos(p,spd,hd,acc){
   const ant=pos;pos=p;
-  if(spd!=null&&spd>=0){const v=spd<1.4?0:spd;vel=(sim?v:vel*.35+v*.65);if(vel<1.4)vel=0;}else if(ant)vel=0;
+  if(spd!=null&&spd>=0){
+    if(sim)vel=spd;
+    else{const ruim=(acc||99)>20;
+      if(vel===0){arranque=(spd>=(ruim?4:2.5))?arranque+1:0;if(arranque>=2)vel=spd;}   /* parado: só sai do 0 com 2 leituras seguidas acima de ~9 km/h */
+      else{vel=vel*.35+spd*.65;if(spd<1.6||vel<1.6){vel=0;arranque=0;}}}}
+  else if(ant)vel=0;
   if(hd!=null&&!isNaN(hd)&&hd>=0&&vel>2)head=hd;else if(ant&&vel>2&&dist(ant,p)>8)head=brg(ant,p);
   if(primeiro){primeiro=false;map.jumpTo({center:p,zoom:15});
     const at=store.get('rumo_ativa',null);
@@ -483,7 +501,7 @@ async function escolher(p,nome){
   $('pt').textContent=fT(rota.dur);$('pd').textContent=fKm(rota.total);$('pc').textContent=fH(rota.dur);
   const b=new maplibregl.LngLatBounds();rota.C.forEach(c=>b.extend(c));
   map.fitBounds(b,{padding:{top:110,bottom:260,left:50,right:50},duration:800,pitch:0,bearing:0});
-  $('salvar').textContent=favs().some(f=>dist(f.p,p)<30)?'★':'☆';
+  marcaEstrela();
 }
 
 /* ---------- navegação ---------- */
@@ -736,22 +754,39 @@ function bip(){try{const c=actx;if(!c)return;const o=c.createOscillator(),g=c.cr
   o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.4);}catch(e){}}
 window.__rumo={setGauge,setManobra,lim:v=>{lim.v=v;pintaLimite();},checa:k=>checaLimite(k),lean:(v,e,d)=>{lean=v;leanMax=[e,d];pintaLean();}};
 
-/* ---------- favoritos ---------- */
+/* ---------- favoritos (com apelido) ---------- */
 const favs=()=>store.get('rumo_favs',[]);
 function pintaFavs(){
   const box=$('favs'),l=favs();box.innerHTML='';
   if(!l.length){box.innerHTML='<span class="lbl" style="padding:10px 2px">Busque um lugar ou toque no mapa. Use ☆ para salvar aqui.</span>';return;}
   l.forEach((f,i)=>{const c=document.createElement('div');c.className='chip';
     const b=document.createElement('button');b.textContent='★ '+f.nome;b.onclick=()=>escolher(f.p,f.nome);
-    const x=document.createElement('button');x.textContent='×';x.setAttribute('aria-label','Remover');
-    x.onclick=()=>{const n=favs();n.splice(i,1);store.set('rumo_favs',n);pintaFavs();};
+    const x=document.createElement('button');x.textContent='⋯';x.setAttribute('aria-label','Editar favorito');
+    x.onclick=()=>abreFav(i);
     c.append(b,x);box.append(c);});
 }
+let favIdx=-1,favNovo=null;
+function abreFav(i,novo){
+  favIdx=i;favNovo=novo||null;const f=novo||favs()[i];
+  $('dlgT').textContent=novo?'Salvar favorito':'Editar favorito';
+  $('dlgEnd').textContent=(f.end||f.nome||'');$('dlgIn').value=novo?'':f.nome;$('dlgIn').placeholder=f.nome||'Ex.: Casa, Trabalho, Academia';
+  $('dlgDel').classList.toggle('hide',!!novo);$('dlg').classList.remove('hide');setTimeout(()=>$('dlgIn').focus(),50);
+}
+const fechaFav=()=>{$('dlg').classList.add('hide');$('dlgIn').blur();};
+$('dlgOk').onclick=()=>{
+  const l=favs(),ap=$('dlgIn').value.trim();
+  if(favNovo){l.unshift({nome:ap||favNovo.nome,end:favNovo.nome,p:favNovo.p});toast('Salvo nos favoritos');}
+  else if(l[favIdx]){l[favIdx].end=l[favIdx].end||l[favIdx].nome;if(ap)l[favIdx].nome=ap;toast('Favorito atualizado');}
+  store.set('rumo_favs',l.slice(0,20));pintaFavs();fechaFav();marcaEstrela();
+  if(dest&&favNovo&&ap){dest.nome=ap;$('pnome').textContent=ap;}
+};
+$('dlgDel').onclick=()=>{const l=favs();l.splice(favIdx,1);store.set('rumo_favs',l);pintaFavs();fechaFav();marcaEstrela();toast('Removido dos favoritos');};
+$('dlgNo').onclick=fechaFav;
+$('dlgIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('dlgOk').click();});
+function marcaEstrela(){if(dest)$('salvar').textContent=favs().some(f=>dist(f.p,dest.p)<30)?'★':'☆';}
 $('salvar').onclick=()=>{
-  if(!dest)return;let l=favs();const j=l.findIndex(f=>dist(f.p,dest.p)<30);
-  if(j>=0){l.splice(j,1);toast('Removido dos favoritos');$('salvar').textContent='☆';}
-  else{l.unshift({nome:dest.nome,p:dest.p});toast('Salvo nos favoritos');$('salvar').textContent='★';}
-  store.set('rumo_favs',l.slice(0,12));pintaFavs();
+  if(!dest)return;const j=favs().findIndex(f=>dist(f.p,dest.p)<30);
+  if(j>=0)abreFav(j);else abreFav(-1,{nome:dest.nome,p:dest.p});
 };
 
 /* ---------- telas ---------- */
