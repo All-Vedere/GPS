@@ -127,6 +127,9 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
  #gDir{top:auto;right:8px;bottom:calc(var(--sb) + 116px);width:122px;height:250px}
  #gMan{height:122px}#gLean{height:112px}
 }
+#gpsBox{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;width:min(320px,86vw);background:#141b22;border:1px solid #5a1e16;border-radius:18px;padding:18px;text-align:center;box-shadow:0 20px 50px #000c;display:flex;flex-direction:column;gap:8px}
+#gpsBox.hide{display:none}#gpsBox b{font-size:18px;color:#ff8f7a}#gpsBox span{color:var(--mut);font-size:14px}
+#gpsBtn{margin-top:6px;height:52px;border-radius:14px;background:var(--ac);color:#03170b;font-weight:700;font-size:17px}
 </style>
 </head>
 <body>
@@ -189,6 +192,7 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 <div id="gSpd" class="gz"></div>
 <div id="gDir"><div id="gMan" class="gz"></div><div id="gLean" class="gz"></div></div>
 <div id="alerta"></div>
+<div id="gpsBox" class="hide"><b>GPS bloqueado</b><span id="gpsMsg">O iPhone negou a localização para o app.</span><button id="gpsBtn">Ativar GPS</button></div>
 <div id="toast"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -280,13 +284,17 @@ $('centro').onclick=()=>{seguir=true;if(pos)camera(true);};
 /* ---------- GPS ---------- */
 let watchId=null,ultFixT=0,pendente=null,gpsErroT=0;
 function gpsOk(p){
+  $('gpsBox').classList.add('hide');
   if(sim)return;ultFixT=Date.now();const c=p.coords;let sp=c.speed;
   if((sp==null||isNaN(sp))&&pos&&lastT){const dt=(p.timestamp-lastT)/1000;if(dt>0)sp=dist(pos,[c.longitude,c.latitude])/dt;}
   lastT=p.timestamp;
   try{onPos([c.longitude,c.latitude],sp,c.heading,c.accuracy);}catch(e){console.error(e);}
 }
+let gpsTentou=0;
 function gpsErro(e){
-  if(e.code===1){toast('Localização bloqueada. Ajustes > Privacidade > Serviços de Localização > Sites do Safari > Durante o Uso');return;}
+  if(e.code===1){
+    $('gpsMsg').textContent=gpsTentou?'O iPhone negou de novo (código '+e.code+': '+(e.message||'sem detalhe')+'). Abra o RUMO pelo Safari: adicione o ícone com "Abrir como App Web" desligado.':'O iPhone negou a localização. Toque no botão para pedir de novo.';
+    $('gpsBox').classList.remove('hide');return;}
   if(Date.now()-gpsErroT>15000){gpsErroT=Date.now();toast('Procurando sinal de GPS…');}
   setTimeout(iniciaGPS,3000);
 }
@@ -297,6 +305,11 @@ function iniciaGPS(){
   watchId=g.watchPosition(gpsOk,gpsErro,{enableHighAccuracy:true,maximumAge:3000,timeout:15000});
   if(!pos)g.getCurrentPosition(p=>{if(!pos)gpsOk(p);},()=>{},{enableHighAccuracy:false,maximumAge:120000,timeout:10000});
 }
+$('gpsBtn').onclick=()=>{
+  gpsTentou++;$('gpsMsg').textContent='Pedindo a localização…';
+  try{navigator.geolocation.getCurrentPosition(gpsOk,gpsErro,{enableHighAccuracy:true,maximumAge:0,timeout:15000});}catch(e){}
+  setTimeout(iniciaGPS,300);
+};
 iniciaGPS();
 setInterval(()=>{if(!sim&&Date.now()-ultFixT>20000)iniciaGPS();},20000);
 
