@@ -296,8 +296,10 @@ $('centro').onclick=()=>{seguir=true;if(pos)camera(true);};
 let watchId=null,ultFixT=0,pendente=null,gpsErroT=0;
 function gpsOk(p){
   $('gpsBox').classList.add('hide');
-  if(sim)return;ultFixT=Date.now();const c=p.coords;let sp=c.speed;
-  if((sp==null||isNaN(sp))&&pos&&lastT){const dt=(p.timestamp-lastT)/1000;if(dt>0)sp=dist(pos,[c.longitude,c.latitude])/dt;}
+  if(sim)return;ultFixT=Date.now();const c=p.coords,acc=c.accuracy||99;let sp=(c.speed!=null&&!isNaN(c.speed)&&c.speed>=0)?c.speed:null;
+  if(pos&&acc>60)return;                     /* posição grosseira (antena/wi-fi): ignora depois da primeira */
+  if(sp==null&&pos&&lastT&&acc<=25){const dt=(p.timestamp-lastT)/1000,dd=dist(pos,[c.longitude,c.latitude]);
+    if(dt>0)sp=dd>Math.max(6,acc)?dd/dt:0;}
   lastT=p.timestamp;
   try{onPos([c.longitude,c.latitude],sp,c.heading,c.accuracy);}catch(e){console.error(e);}
 }
@@ -327,8 +329,8 @@ setInterval(()=>{if(!sim&&Date.now()-ultFixT>20000)iniciaGPS();},20000);
 let primeiro=true,lastT=0;
 function onPos(p,spd,hd,acc){
   const ant=pos;pos=p;
-  if(spd!=null&&spd>=0)vel=spd;else if(ant)vel=0;
-  if(hd!=null&&!isNaN(hd)&&vel>1.5)head=hd;else if(ant&&dist(ant,p)>4)head=brg(ant,p);
+  if(spd!=null&&spd>=0){const v=spd<1.4?0:spd;vel=(sim?v:vel*.35+v*.65);if(vel<1.4)vel=0;}else if(ant)vel=0;
+  if(hd!=null&&!isNaN(hd)&&hd>=0&&vel>2)head=hd;else if(ant&&vel>2&&dist(ant,p)>8)head=brg(ant,p);
   if(primeiro){primeiro=false;map.jumpTo({center:p,zoom:15});
     const at=store.get('rumo_ativa',null);
     if(at&&Date.now()-at.t<3*3600e3&&modo==='idle'){escolher(at.p,at.nome);toast('Navegação interrompida. Toque em Iniciar para retomar.');}}
@@ -506,7 +508,7 @@ async function iniciar(simulado){
   document.body.classList.add('nav');try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();}catch(e){}
   modo='nav';seguir=true;avisos={};foraCount=0;leanMax=[0,0];lean=0;mostrar('nav');
   baixaLimitesRota();salvaMapaRota();recolheBarras();
-  $('bwrap').classList.add('hide');$('man').classList.remove('hide');$('centro').classList.add('hide');
+  $('bwrap').classList.add('hide');$('man').classList.remove('hide');
   if(simulado){let d=0,v=0;pos=rota.C[0];
     sim=setInterval(()=>{
       const k=rota.ini.findIndex(x=>x>d+2),falta=k<0?rota.total-d:rota.ini[k]-d;
