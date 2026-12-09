@@ -393,7 +393,9 @@ let bT,bAb;
 function lerLocal(txt){
   let t=String(txt||'').trim();if(!t)return null;
   try{t=decodeURIComponent(t.replace(/\+/g,' '));}catch(e){}
-  if(/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(t)&&!/-?\d{1,2}\.\d{3,}/.test(t))return {curto:true};
+  if(/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(t)&&!/-?\d{1,2}\.\d{3,}/.test(t)){
+    const linhas=t.replace(/https?:\/\/\S+/g,'').split(/\n+/).map(x=>x.trim()).filter(x=>x.length>=3);
+    return {curto:true,nome:linhas[0]||'',endereco:linhas[1]||''};}
   const N='(-?\\d{1,3}(?:\\.\\d+)?)';
   const pads=[new RegExp('!3d'+N+'!4d'+N),
     new RegExp('[?&](?:q|ll|sll|query|daddr|destination|center|saddr)=(?:loc:)?\\s*'+N+'\\s*,\\s*'+N),
@@ -407,7 +409,10 @@ function lerLocal(txt){
 }
 async function irParaColado(txt){
   const r=lerLocal(txt);if(!r)return false;
-  if(r.curto){toast('Esse link curto não traz as coordenadas. No WhatsApp, use Compartilhar na localização e copie o link.');return true;}
+  if(r.curto){
+    if(r.nome){$('q').value=r.nome;$('limpa').classList.remove('hide');$('colar').classList.add('hide');clearTimeout(bT);
+      toast('Buscando “'+r.nome+'”…');buscar(r.nome);return true;}
+    toast('Esse link não traz o endereço. No Google Maps, toque e segure no ponto, copie as coordenadas e use Colar.');return true;}
   $('res').classList.add('hide');$('q').blur();$('q').value='';$('limpa').classList.add('hide');
   await escolher(r.p,'Localização recebida');
   try{const x=await fetchT(`https://photon.komoot.io/reverse?lon=${r.p[0]}&lat=${r.p[1]}`,4000);const j=await x.json();const pr=j.features[0]?.properties;
@@ -421,7 +426,9 @@ $('colar').onclick=async()=>{
   if(t){$('q').value=t;$('q').dispatchEvent(new Event('input'));return;}
   $('q').focus();toast('Toque e segure no campo de busca e escolha Colar');
 };
-$('q').addEventListener('paste',()=>setTimeout(()=>{irParaColado($('q').value);},0));
+$('q').addEventListener('paste',e=>{const t=e.clipboardData&&e.clipboardData.getData('text');
+  if(t&&lerLocal(t)){e.preventDefault();irParaColado(t);return;}
+  setTimeout(()=>{irParaColado($('q').value);},0);});
 $('q').addEventListener('input',()=>{
   const v=$('q').value.trim();$('limpa').classList.toggle('hide',!v);$('colar').classList.toggle('hide',!!v);clearTimeout(bT);
   if(lerLocal(v)){$('res').classList.add('hide');return;}
