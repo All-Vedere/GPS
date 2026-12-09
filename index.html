@@ -279,6 +279,8 @@ map.on('style.load',()=>{
   map.addLayer({id:'rota-brilho',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#2ee07a','line-width':24,'line-opacity':.13,'line-blur':12}});
   map.addLayer({id:'rota-borda',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#04210f','line-width':10,'line-opacity':0}});
   map.addLayer({id:'rota',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':9,'line-opacity':.26,'line-blur':1.5,'line-gradient':['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']}});
+  map.addSource('transito',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  map.addLayer({id:'transito',type:'line',source:'transito',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['match',['get','v'],'TRAFFIC_JAM','#ff3b3b','#ffb020'],'line-width':7,'line-opacity':.9,'line-blur':.6}});
   map.addLayer({id:'rota-fio',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':1.6,'line-opacity':.6,'line-gradient':['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']}});
 });
 map.on('style.load',()=>{if(rota){desenhar();desenhaAlts();}});
@@ -541,7 +543,38 @@ map.on('click',async e=>{
 
 /* ---------- rota (OSRM) ---------- */
 async function pedirRota(de,para){return (await pedirRotas(de,para,false))[0];}
+/* ---------- rotas do Google (com trânsito) ---------- */
+function decodePoly(str){let i=0,la=0,lo=0;const out=[];
+  while(i<str.length){for(const q of [0,1]){let b,sh=0,r=0;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5;}while(b>=32);const d=(r&1)?~(r>>1):(r>>1);if(q)lo+=d;else la+=d;}out.push([lo/1e5,la/1e5]);}
+  return out;}
+const GMAN={TURN_LEFT:['turn','left'],TURN_RIGHT:['turn','right'],TURN_SLIGHT_LEFT:['turn','slight left'],TURN_SLIGHT_RIGHT:['turn','slight right'],
+  TURN_SHARP_LEFT:['turn','sharp left'],TURN_SHARP_RIGHT:['turn','sharp right'],UTURN_LEFT:['turn','uturn'],UTURN_RIGHT:['turn','uturn'],
+  STRAIGHT:['continue','straight'],RAMP_LEFT:['on ramp','left'],RAMP_RIGHT:['on ramp','right'],MERGE:['merge','straight'],FORK_LEFT:['fork','left'],
+  FORK_RIGHT:['fork','right'],ROUNDABOUT_LEFT:['roundabout','left'],ROUNDABOUT_RIGHT:['roundabout','right'],DEPART:['depart','straight'],NAME_CHANGE:['new name','straight']};
+function montaRotaG(g){
+  const C=decodePoly(g.polyline.encodedPolyline),cum=[0];for(let i=1;i<C.length;i++)cum.push(cum[i-1]+dist(C[i-1],C[i]));
+  const steps=[];
+  for(const lg of g.legs||[])for(const x of lg.steps||[]){const ni=x.navigationInstruction||{},mm=GMAN[ni.maneuver]||['continue','straight'],l=x.startLocation&&x.startLocation.latLng;
+    steps.push({distance:x.distanceMeters||0,duration:parseFloat(x.staticDuration)||0,name:'',maneuver:{type:mm[0],modifier:mm[1],location:l?[l.longitude,l.latitude]:C[0]},gtxt:(ni.instructions||'').replace(/\n+/g,'. ')});}
+  steps.push({distance:0,duration:0,name:'',maneuver:{type:'arrive',modifier:'straight',location:C[C.length-1]}});
+  let soma=0;const ini=[];for(const x of steps){ini.push(soma);soma+=x.distance;}
+  const k=soma?cum[cum.length-1]/soma:1,dur=parseFloat(g.duration)||0,est=parseFloat(g.staticDuration)||dur;
+  const traf=((g.travelAdvisory||{}).speedReadingIntervals||[]).filter(x=>x.speed&&x.speed!=='NORMAL').map(x=>({de:x.startPolylinePointIndex||0,ate:x.endPolylinePointIndex,v:x.speed}));
+  return {C,cum,total:cum[cum.length-1],dur,atraso:dur-est,steps,ini:ini.map(x=>x*k),last:0,via:g.description||'',trafego:traf,g:true};
+}
+async function viaGoogleRotas(de,para,alts){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);
+  try{const r=await fetch('https://routes.googleapis.com/directions/v2:computeRoutes',{method:'POST',signal:c.signal,
+      headers:{'Content-Type':'application/json','X-Goog-Api-Key':GKEY,'X-Goog-FieldMask':'routes.duration,routes.staticDuration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.description,routes.travelAdvisory.speedReadingIntervals,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,routes.legs.steps.navigationInstruction,routes.legs.steps.startLocation'},
+      body:JSON.stringify({origin:{location:{latLng:{latitude:de[1],longitude:de[0]}}},destination:{location:{latLng:{latitude:para[1],longitude:para[0]}}},
+        travelMode:'DRIVE',routingPreference:'TRAFFIC_AWARE',computeAlternativeRoutes:!!alts,extraComputations:['TRAFFIC_ON_POLYLINE'],
+        polylineQuality:'HIGH_QUALITY',languageCode:'pt-BR',units:'METRIC'})});
+    if(!r.ok)throw new Error('routes '+r.status);const j=await r.json();
+    const l=(j.routes||[]).filter(x=>x.polyline).map(montaRotaG);if(!l.length)throw new Error('sem rota');return l.slice(0,3);}
+  finally{clearTimeout(t);}
+}
 async function pedirRotas(de,para,alts){
+  if(GKEY){try{return await viaGoogleRotas(de,para,alts);}catch(e){console.warn('Rotas do Google indisponíveis, usando gratuitas',e);}}
   const u=`https://router.project-osrm.org/route/v1/driving/${de[0]},${de[1]};${para[0]},${para[1]}?overview=full&geometries=geojson&steps=true${alts?'&alternatives=3':''}`;
   const r=await fetch(u);const j=await r.json();
   if(j.code!=='Ok'||!j.routes.length)throw new Error('sem rota');
@@ -596,13 +629,20 @@ function pintaAlts(){
   const box=$('alts');box.innerHTML='';box.classList.toggle('hide',rotas.length<2);
   rotas.forEach((r,i)=>{const b=document.createElement('button');b.className='alt'+(r===rota?' on':'');
     const t=document.createElement('b');t.textContent=fT(r.dur);const k=document.createElement('small');k.textContent=fKm(r.total);
-    const v=document.createElement('small');v.textContent=r.via?'via '+r.via:'—';b.append(t,k,v);b.onclick=()=>selRota(i);box.append(b);});
+    const v=document.createElement('small');if(r.atraso>=120){v.textContent='+'+Math.round(r.atraso/60)+' min trânsito';v.style.color='#ffb020';}else v.textContent=r.via?'via '+r.via:'—';b.append(t,k,v);b.onclick=()=>selRota(i);box.append(b);});
 }
 function selRota(i){
   if(!rotas[i])return;rota=rotas[i];desenhar();desenhaAlts();pintaAlts();
   $('pt').textContent=fT(rota.dur);$('pd').textContent=fKm(rota.total);$('pc').textContent=fH(rota.dur);
 }
+function desenhaTransito(de){
+  const s=map.getSource('transito');if(!s)return;
+  const f=(rota&&rota.trafego?rota.trafego:[]).map(t=>{const a=Math.max(t.de,de||0);if(t.ate-a<1)return null;
+    return {type:'Feature',properties:{v:t.v},geometry:{type:'LineString',coordinates:rota.C.slice(a,t.ate+1)}};}).filter(Boolean);
+  s.setData({type:'FeatureCollection',features:f});
+}
 function desenhar(){
+  desenhaTransito(0);
   const s=map.getSource('rota');if(!s)return;
   s.setData(rota?{type:'Feature',geometry:{type:'LineString',coordinates:rota.C}}:{type:'FeatureCollection',features:[]});
   map.setPaintProperty('rota','line-gradient',['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']);map.setPaintProperty('rota-fio','line-gradient',['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']);
@@ -646,6 +686,7 @@ async function iniciar(simulado){
   rotas=[];desenhaAlts();
   modo='nav';seguir=true;avisos={};foraCount=0;leanMax=[0,0];lean=0;mostrar('nav');
   baixaLimitesRota();salvaMapaRota();recolheBarras();
+  clearInterval(transT);if(!simulado&&rota.g)transT=setInterval(atualizaTransito,240000);
   $('bwrap').classList.add('hide');$('man').classList.remove('hide');
   if(simulado){let d=0,v=0;pos=rota.C[0];
     sim=setInterval(()=>{
@@ -654,7 +695,7 @@ async function iniciar(simulado){
       const alvo=falta<60?6:falta<180?9:reta;            /* reduz antes da curva */
       v+=Math.max(-3.5,Math.min(2.2,alvo-v));d+=v;
       const a=pontoEm(d),b=pontoEm(d+8);onPos(a,v,brg(a,b),5);},1000);}
-  falar('Siga pela rota. '+frase(rota.steps[0],0));
+  falar('Siga pela rota. '+cap(fraseVoz(rota.steps[0])));
   navegar(10);
 }
 function navegar(acc){
@@ -664,16 +705,16 @@ function navegar(acc){
   /* fora da rota */
   if(!sim&&s.d>Math.max(40,acc*1.5)){foraCount++;
     if(foraCount>=3&&Date.now()-ultimoRecalc>8000){recalcular();}}else foraCount=0;
-  progresso(s.along/rota.total);
+  progresso(s.along/rota.total);if(rota.trafego&&rota.trafego.length)desenhaTransito(s.i);rota.resta=rota.total-s.along;
   /* próxima manobra */
   let k=rota.ini.findIndex(x=>x>s.along+2);if(k<0)k=rota.steps.length-1;
   const st=rota.steps[k],faltam=Math.max(0,rota.ini[k]-s.along);
   desenharSeta(st);setManobra(faltam,$('seta').innerHTML);$('mdist').textContent=fKm(faltam);$('mtxt').textContent=cap(frase({...st,name:''},1).trim());
-  $('mrua').textContent=st.name||(st.ref||'');ruaAtual=(rota.steps[k-1]||st).name||'';buscaLimite();
-  const longe=vel>20?1000:vel>11?500:300,a=avisos[k]||(avisos[k]={});
-  if(faltam<=longe&&faltam>200&&!a.l){a.l=1;falar('Em '+falaDist(faltam)+', '+frase(st,0));}
-  if(faltam<=160&&faltam>45&&!a.p){a.l=a.p=1;falar('Em '+falaDist(faltam)+', '+frase(st,0));}
-  if(faltam<=Math.max(30,vel*3)&&!a.a){a.l=a.p=a.a=1;if(st.maneuver.type!=='arrive')falar(cap(frase(st,0)));}
+  $('mrua').textContent=st.gtxt||st.name||(st.ref||'');ruaAtual=(rota.steps[k-1]||st).name||'';buscaLimite();
+  const longe=vel>20?1000:vel>11?500:300,ak=st.maneuver.location.map(x=>(+x).toFixed(4)).join(),a=avisos[ak]||(avisos[ak]={});
+  if(faltam<=longe&&faltam>200&&!a.l){a.l=1;falar('Em '+falaDist(faltam)+', '+fraseVoz(st));}
+  if(faltam<=160&&faltam>45&&!a.p){a.l=a.p=1;falar('Em '+falaDist(faltam)+', '+fraseVoz(st));}
+  if(faltam<=Math.max(30,vel*3)&&!a.a){a.l=a.p=a.a=1;if(st.maneuver.type!=='arrive')falar(cap(fraseVoz(st)));}
   const segRest=rota.dur*(resta/rota.total);
   $('nc').textContent=fH(segRest);$('nr').textContent=fT(segRest)+' · '+fKm(resta);
   return s.d<30?pontoEm(s.along):null;
@@ -687,10 +728,20 @@ function encerrar(){
   if(livre){clearInterval(livre.relogio);const km=(livre.m/1000).toFixed(1).replace('.',','),min=Math.round((Date.now()-livre.t0)/60000);
     toast(`Passeio: ${km} km em ${min} min · máx ${Math.round(livre.vmax*3.6)} km/h`);livre=null;}
   if(gKmMax)montaGM();
-  store.set('rumo_ativa',null);document.body.classList.remove('nav','over');lim={v:null,at:null,t:0,busy:false,st:null};limWays=null;pintaLimite();$('gMan').classList.remove('alerta');modo='idle';rota=null;dest=null;desenhar();pin.remove();soltarTela();
+  clearInterval(transT);store.set('rumo_ativa',null);document.body.classList.remove('nav','over');lim={v:null,at:null,t:0,busy:false,st:null};limWays=null;pintaLimite();$('gMan').classList.remove('alerta');modo='idle';rota=null;dest=null;desenhar();pin.remove();soltarTela();
   $('man').classList.add('hide');$('bwrap').classList.remove('hide');mostrar('idle');seguir=true;camera(true);
 }
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+let transT=null;
+async function atualizaTransito(){
+  if(modo!=='nav'||!rota||!dest||!pos||sim)return;
+  let r;try{r=(await viaGoogleRotas(pos,dest.p,false))[0];}catch(e){return;}
+  if(modo!=='nav'||!rota)return;
+  const restaT=rota.dur*((rota.resta||rota.total)/rota.total),mesma=sobreposicao(r,rota)>.85;
+  if(mesma||r.dur<restaT-180){rota=r;desenhar();if(limWays===null)baixaLimitesRota();
+    if(!mesma){falar('Rota atualizada por causa do trânsito.');toast('Rota atualizada: '+fT(r.dur)+' até o destino');baixaLimitesRota();}}
+}
+const fraseVoz=st=>st.gtxt?st.gtxt.charAt(0).toLowerCase()+st.gtxt.slice(1):frase(st,0);
 const falaDist=m=>m<1000?Math.round(m/50)*50+' metros':(m/1000).toFixed(1).replace('.',',').replace(',0','')+' quilômetro'+(m>=1950?'s':'');
 
 /* ---------- instruções em português ---------- */
@@ -896,7 +947,7 @@ function checaLimite(k){
 function bip(){try{const c=actx;if(!c)return;const o=c.createOscillator(),g=c.createGain(),t=c.currentTime;
   o.type='square';o.frequency.value=880;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.25,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.35);
   o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.4);}catch(e){}}
-window.__rumo={setGauge,setManobra,lim:v=>{lim.v=v;pintaLimite();},checa:k=>checaLimite(k),lean:(v,e,d)=>{lean=v;leanMax=[e,d];pintaLean();}};
+window.__rumo={trafego:()=>{const x=map.getSource('transito');return x&&x._data&&x._data.features?x._data.features.length:-1;},setGauge,setManobra,lim:v=>{lim.v=v;pintaLimite();},checa:k=>checaLimite(k),lean:(v,e,d)=>{lean=v;leanMax=[e,d];pintaLean();}};
 
 /* ---------- favoritos (com apelido) ---------- */
 const favs=()=>store.get('rumo_favs',[]);
