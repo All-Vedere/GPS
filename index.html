@@ -237,18 +237,39 @@ function onPos(p,spd,hd,acc){
   const ant=pos;pos=p;
   if(spd!=null&&spd>=0)vel=spd;else if(ant)vel=0;
   if(hd!=null&&!isNaN(hd)&&vel>1.5)head=hd;else if(ant&&dist(ant,p)>4)head=brg(ant,p);
-  eu.setLngLat(p).setRotation(head).addTo(map);
   if(primeiro){primeiro=false;map.jumpTo({center:p,zoom:15});
     const at=store.get('rumo_ativa',null);
     if(at&&Date.now()-at.t<3*3600e3&&modo==='idle'){escolher(at.p,at.nome);toast('Navegação interrompida. Toque em Iniciar para retomar.');}}
   const kmh=Math.round(vel*3.6);setGauge(kmh);checaLimite(kmh);
-  if(modo==='nav')navegar(acc||10);
+  let alvo=p;
+  if(modo==='nav'){const sp=navegar(acc||10);if(sp)alvo=sp;}
   else if(seguir&&modo==='idle')map.easeTo({center:p,duration:800});
+  animar(alvo,head);
+}
+/* ---------- movimento suave da seta e da câmera ---------- */
+let cur=null,curH=0,camZ=17,raf=0,ultFix=0;const an={de:null,para:null,hDe:0,hPara:0,t0:0,dur:1000};
+const padNav=()=>(innerWidth>innerHeight&&innerHeight<600)?{top:innerHeight*.45,bottom:0,left:0,right:0}:{top:innerHeight*.38,bottom:$('sheet').offsetHeight-20,left:0,right:0};
+function animar(p,h){
+  const agora=performance.now();
+  an.dur=ultFix?Math.max(250,Math.min(1600,agora-ultFix)):0;ultFix=agora;
+  an.de=cur||p;an.para=p;an.hDe=curH;an.hPara=h;an.t0=agora;
+  if(!cur){cur=p;curH=h;}
+  eu.addTo(map);if(!raf)raf=requestAnimationFrame(quadro);
+}
+function quadro(now){
+  const k=an.dur?Math.min(1,(now-an.t0)/an.dur):1;
+  cur=[an.de[0]+(an.para[0]-an.de[0])*k,an.de[1]+(an.para[1]-an.de[1])*k];
+  const dh=((an.hPara-an.hDe+540)%360)-180;curH=(an.hDe+dh*k+360)%360;
+  eu.setLngLat(cur).setRotation(curH);
+  if(modo==='nav'&&seguir){const zt=vel>22?15.6:vel>12?16.4:17.2;camZ+=(zt-camZ)*.03;
+    map.jumpTo({center:cur,bearing:curH,pitch:55,zoom:camZ,padding:padNav()});}
+  raf=(k<1||(modo==='nav'&&seguir&&Math.abs(camZ-(vel>22?15.6:vel>12?16.4:17.2))>.01))?requestAnimationFrame(quadro):0;
 }
 function camera(now){
   if(!pos)return;
-  if(modo==='nav'){const z=vel>22?15.6:vel>12?16.4:17.2;
-    map.easeTo({center:pos,bearing:head,pitch:55,zoom:z,duration:now?600:950,easing:t=>t,padding:(innerWidth>innerHeight&&innerHeight<600)?{top:innerHeight*.45,bottom:0,left:0,right:0}:{top:innerHeight*.38,bottom:$('sheet').offsetHeight-20,left:0,right:0}});}
+  if(modo==='nav'){camZ=map.getZoom();const c=cur||pos;
+    map.easeTo({center:c,bearing:curH||head,pitch:55,zoom:vel>22?15.6:vel>12?16.4:17.2,duration:600,padding:padNav()});
+    setTimeout(()=>{camZ=map.getZoom();if(!raf)raf=requestAnimationFrame(quadro);},650);}
   else map.easeTo({center:pos,zoom:Math.max(map.getZoom(),15),pitch:0,bearing:0,padding:{top:0,bottom:0,left:0,right:0},duration:600});
 }
 
@@ -257,29 +278,47 @@ let bT,bAb;
 $('q').addEventListener('input',()=>{
   const v=$('q').value.trim();$('limpa').classList.toggle('hide',!v);clearTimeout(bT);
   if(v.length<3){$('res').classList.add('hide');return;}
-  bT=setTimeout(()=>buscar(v),350);
+  bT=setTimeout(()=>buscar(v),500);
 });
 $('limpa').onclick=()=>{$('q').value='';$('res').classList.add('hide');$('limpa').classList.add('hide');};
-async function buscar(v){
-  try{bAb?.abort();bAb=new AbortController();
-    const c=pos||map.getCenter().toArray();
-    const r=await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(v)}&limit=7&lat=${c[1]}&lon=${c[0]}`,{signal:bAb.signal});
-    const j=await r.json();const box=$('res');box.innerHTML='';
-    if(!j.features.length){box.innerHTML='<button disabled><small>Nada encontrado</small></button>';}
-    for(const f of j.features){const pr=f.properties;
-      const nome=pr.name||[pr.street,pr.housenumber].filter(Boolean).join(', ')||'Local';
-      const sub=[pr.name&&pr.street?pr.street+(pr.housenumber?', '+pr.housenumber:''):'',pr.district,pr.city,pr.state].filter(Boolean).join(' · ');
-      const b=document.createElement('button');const bb=document.createElement('b');bb.textContent=nome;const s=document.createElement('small');
-      s.textContent=sub+(pos?'  —  '+fKm(dist(pos,f.geometry.coordinates)):'');b.append(bb,s);
-      b.onclick=()=>{$('res').classList.add('hide');$('q').blur();escolher(f.geometry.coordinates,nome);};box.append(b);}
-    box.classList.remove('hide');
-  }catch(e){if(e.name!=='AbortError')toast('Busca indisponível agora');}
+function fetchT(url,ms,sig){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+  if(sig)sig.addEventListener('abort',()=>c.abort());
+  return fetch(url,{signal:c.signal}).finally(()=>clearTimeout(t));}
+async function viaPhoton(v,c,sig){
+  const r=await fetchT(`https://photon.komoot.io/api/?q=${encodeURIComponent(v)}&limit=7&lat=${c[1]}&lon=${c[0]}`,5000,sig);
+  if(!r.ok)throw new Error('photon '+r.status);const j=await r.json();
+  return (j.features||[]).map(f=>{const pr=f.properties||{};
+    return {p:f.geometry.coordinates,nome:pr.name||[pr.street,pr.housenumber].filter(Boolean).join(', ')||'Local',
+      sub:[pr.name&&pr.street?pr.street+(pr.housenumber?', '+pr.housenumber:''):'',pr.district,pr.city,pr.state].filter(Boolean).join(' · ')};});
 }
+async function viaNominatim(v,c,sig){
+  const vb=[c[0]-.6,c[1]+.6,c[0]+.6,c[1]-.6].join(',');
+  const r=await fetchT(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=7&countrycodes=br&accept-language=pt-BR&viewbox=${vb}&q=${encodeURIComponent(v)}`,7000,sig);
+  if(!r.ok)throw new Error('nominatim '+r.status);const j=await r.json();
+  return j.map(x=>{const partes=(x.display_name||'').split(', ');
+    return {p:[+x.lon,+x.lat],nome:x.name||partes[0]||'Local',sub:partes.slice(x.name?1:1,4).join(' · ')};});
+}
+async function buscar(v){
+  bAb?.abort();const ab=bAb=new AbortController();const box=$('res');
+  box.innerHTML='<button disabled><small>Buscando…</small></button>';box.classList.remove('hide');
+  const c=pos||map.getCenter().toArray();let lista=null;
+  try{lista=await viaPhoton(v,c,ab.signal);}catch(e){if(ab.signal.aborted)return;}
+  if(!lista||!lista.length){try{lista=await viaNominatim(v,c,ab.signal);}catch(e){if(ab.signal.aborted)return;}}
+  if(ab.signal.aborted)return;
+  box.innerHTML='';
+  if(!lista){box.innerHTML='<button disabled><small>Sem resposta da busca. Verifique a internet e tente de novo.</small></button>';return;}
+  if(!lista.length){box.innerHTML='<button disabled><small>Nada encontrado</small></button>';return;}
+  for(const it of lista){
+    const b=document.createElement('button'),bb=document.createElement('b'),sm=document.createElement('small');
+    bb.textContent=it.nome;sm.textContent=it.sub+(pos?'  —  '+fKm(dist(pos,it.p)):'');b.append(bb,sm);
+    b.onclick=()=>{box.classList.add('hide');$('q').blur();escolher(it.p,it.nome);};box.append(b);}
+}
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const v=$('q').value.trim();if(v.length>=2){clearTimeout(bT);buscar(v);}$('q').blur();}});
 map.on('click',async e=>{
   if(modo==='nav')return;
   if(!$('res').classList.contains('hide')){$('res').classList.add('hide');return;}
   const p=[e.lngLat.lng,e.lngLat.lat];let nome='Ponto no mapa';
-  try{const r=await fetch(`https://photon.komoot.io/reverse?lon=${p[0]}&lat=${p[1]}`);const j=await r.json();const pr=j.features[0]?.properties;
+  try{const r=await fetchT(`https://photon.komoot.io/reverse?lon=${p[0]}&lat=${p[1]}`,4000);const j=await r.json();const pr=j.features[0]?.properties;
     if(pr)nome=pr.name||[pr.street,pr.housenumber].filter(Boolean).join(', ')||nome;}catch(_){}
   escolher(p,nome);
 });
@@ -363,7 +402,7 @@ function navegar(acc){
   if(faltam<=Math.max(30,vel*3)&&!a.a){a.l=a.p=a.a=1;if(st.maneuver.type!=='arrive')falar(cap(frase(st,0)));}
   const segRest=rota.dur*(resta/rota.total);
   $('nc').textContent=fH(segRest);$('nr').textContent=fT(segRest)+' · '+fKm(resta);
-  if(seguir)camera();
+  return s.d<30?pontoEm(s.along):null;
 }
 async function recalcular(){
   ultimoRecalc=Date.now();foraCount=0;falar('Recalculando rota.');toast('Recalculando…');
