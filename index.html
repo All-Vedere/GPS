@@ -31,6 +31,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
 #busca input{flex:1;background:none;border:0;outline:0;color:var(--ink);font:inherit;font-size:17px;height:100%}
 #busca input::placeholder{color:var(--mut)}
 #limpa{width:40px;height:40px;color:var(--mut);font-size:22px}
+#colar{display:flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:10px;background:#1f262e;color:var(--ac);font-size:14px;font-weight:600;flex:none}
 #res{margin-top:6px;background:var(--pn);border:1px solid var(--ln);border-radius:14px;overflow:hidden;max-height:55vh;overflow-y:auto}
 #res button{display:block;width:100%;text-align:left;padding:12px 14px;border-bottom:1px solid var(--ln);min-height:52px}
 #res b{display:block;font-weight:600}#res small{color:var(--mut);font-size:13px}
@@ -137,6 +138,7 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8a93a3" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
       <input id="q" type="search" placeholder="Para onde?" autocomplete="off" enterkeyhint="search">
       <button id="limpa" class="hide" aria-label="Limpar">×</button>
+      <button id="colar" aria-label="Colar localização"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M12 9.5a2.5 2.5 0 0 1 2.5 2.5c0 2-2.5 4.5-2.5 4.5S9.5 14 9.5 12A2.5 2.5 0 0 1 12 9.5z"/></svg><span>Colar</span></button>
     </div>
     <div id="res" class="hide"></div>
   </div>
@@ -342,12 +344,46 @@ function camera(now){
 
 /* ---------- busca (Photon / OpenStreetMap) ---------- */
 let bT,bAb;
+/* ---------- localização colada (WhatsApp, Google Maps, Apple Maps, coordenadas) ---------- */
+function lerLocal(txt){
+  let t=String(txt||'').trim();if(!t)return null;
+  try{t=decodeURIComponent(t.replace(/\+/g,' '));}catch(e){}
+  if(/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(t)&&!/-?\d{1,2}\.\d{3,}/.test(t))return {curto:true};
+  const N='(-?\\d{1,3}(?:\\.\\d+)?)';
+  const pads=[new RegExp('!3d'+N+'!4d'+N),
+    new RegExp('[?&](?:q|ll|sll|query|daddr|destination|center|saddr)=(?:loc:)?\\s*'+N+'\\s*,\\s*'+N),
+    new RegExp('@'+N+','+N),
+    new RegExp('^\\s*'+N+'\\s*[,;]\\s*'+N+'\\s*$'),
+    new RegExp(N+'\\s*,\\s*'+N)];
+  for(const re of pads){const m=re.exec(t);if(!m)continue;
+    let la=+m[1],lo=+m[2];if(Math.abs(la)>90&&Math.abs(lo)<=90)[la,lo]=[lo,la];
+    if(Math.abs(la)<=90&&Math.abs(lo)<=180&&(la||lo)&&/\./.test(m[1]+m[2]))return {p:[lo,la]};}
+  return null;
+}
+async function irParaColado(txt){
+  const r=lerLocal(txt);if(!r)return false;
+  if(r.curto){toast('Esse link curto não traz as coordenadas. No WhatsApp, use Compartilhar na localização e copie o link.');return true;}
+  $('res').classList.add('hide');$('q').blur();$('q').value='';$('limpa').classList.add('hide');
+  await escolher(r.p,'Localização recebida');
+  try{const x=await fetchT(`https://photon.komoot.io/reverse?lon=${r.p[0]}&lat=${r.p[1]}`,4000);const j=await x.json();const pr=j.features[0]?.properties;
+    const nome=pr&&(pr.name||[pr.street,pr.housenumber].filter(Boolean).join(', '));
+    if(nome&&dest&&dest.p===r.p){dest.nome=nome;$('pnome').textContent=nome;}}catch(_){}
+  return true;
+}
+$('colar').onclick=async()=>{
+  let t='';try{t=await navigator.clipboard.readText();}catch(e){}
+  if(t&&await irParaColado(t))return;
+  if(t){$('q').value=t;$('q').dispatchEvent(new Event('input'));return;}
+  $('q').focus();toast('Toque e segure no campo de busca e escolha Colar');
+};
+$('q').addEventListener('paste',()=>setTimeout(()=>{irParaColado($('q').value);},0));
 $('q').addEventListener('input',()=>{
-  const v=$('q').value.trim();$('limpa').classList.toggle('hide',!v);clearTimeout(bT);
+  const v=$('q').value.trim();$('limpa').classList.toggle('hide',!v);$('colar').classList.toggle('hide',!!v);clearTimeout(bT);
+  if(lerLocal(v)){$('res').classList.add('hide');return;}
   if(v.length<3){$('res').classList.add('hide');return;}
   bT=setTimeout(()=>buscar(v),500);
 });
-$('limpa').onclick=()=>{$('q').value='';$('res').classList.add('hide');$('limpa').classList.add('hide');};
+$('limpa').onclick=()=>{$('q').value='';$('res').classList.add('hide');$('limpa').classList.add('hide');$('colar').classList.remove('hide');};
 function fetchT(url,ms,sig){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
   if(sig)sig.addEventListener('abort',()=>c.abort());
   return fetch(url,{signal:c.signal}).finally(()=>clearTimeout(t));}
@@ -380,7 +416,7 @@ async function buscar(v){
     bb.textContent=it.nome;sm.textContent=it.sub+(pos?'  —  '+fKm(dist(pos,it.p)):'');b.append(bb,sm);
     b.onclick=()=>{box.classList.add('hide');$('q').blur();escolher(it.p,it.nome);};box.append(b);}
 }
-$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const v=$('q').value.trim();if(v.length>=2){clearTimeout(bT);buscar(v);}$('q').blur();}});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'&&lerLocal($('q').value)){irParaColado($('q').value);return;}if(e.key==='Enter'){const v=$('q').value.trim();if(v.length>=2){clearTimeout(bT);buscar(v);}$('q').blur();}});
 map.on('click',async e=>{
   if(modo==='nav')return;
   if(!$('res').classList.contains('hide')){$('res').classList.add('hide');return;}
@@ -446,8 +482,13 @@ async function iniciar(simulado){
   modo='nav';seguir=true;avisos={};foraCount=0;leanMax=[0,0];lean=0;mostrar('nav');
   baixaLimitesRota();salvaMapaRota();
   $('bwrap').classList.add('hide');$('man').classList.remove('hide');$('centro').classList.add('hide');
-  if(simulado){let d=0;pos=rota.C[0];
-    sim=setInterval(()=>{d+=15;const a=pontoEm(d),b=pontoEm(d+8);onPos(a,15,brg(a,b),5);},1000);}
+  if(simulado){let d=0,v=0;pos=rota.C[0];
+    sim=setInterval(()=>{
+      const k=rota.ini.findIndex(x=>x>d+2),falta=k<0?rota.total-d:rota.ini[k]-d;
+      const reta=19.5+3*Math.sin(d/400);                 /* ~65 a 80 km/h nas retas */
+      const alvo=falta<60?6:falta<180?9:reta;            /* reduz antes da curva */
+      v+=Math.max(-3.5,Math.min(2.2,alvo-v));d+=v;
+      const a=pontoEm(d),b=pontoEm(d+8);onPos(a,v,brg(a,b),5);},1000);}
   falar('Siga pela rota. '+frase(rota.steps[0],0));
   navegar(10);
 }
@@ -478,7 +519,7 @@ async function recalcular(){
 }
 function encerrar(){
   if(sim){clearInterval(sim);sim=null;}
-  store.set('rumo_ativa',null);document.body.classList.remove('nav','over');lim={v:null,at:null,t:0,busy:false};limWays=null;pintaLimite();$('gMan').classList.remove('alerta');modo='idle';rota=null;dest=null;desenhar();pin.remove();soltarTela();
+  store.set('rumo_ativa',null);document.body.classList.remove('nav','over');lim={v:null,at:null,t:0,busy:false,st:null};limWays=null;pintaLimite();$('gMan').classList.remove('alerta');modo='idle';rota=null;dest=null;desenhar();pin.remove();soltarTela();
   $('man').classList.add('hide');$('bwrap').classList.remove('hide');mostrar('idle');seguir=true;camera(true);
 }
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
@@ -557,7 +598,7 @@ function mostrador(el,o){
   return {ang,set(v,txt){q('.gneedle').style.transform=`rotate(${ang(v)}deg)`;q('.gva').style.strokeDashoffset=100-100*Math.max(0,Math.min(v,o.max))/o.max;q('.gbig').textContent=txt??Math.round(v);},sub:x=>{q('.gsm').textContent=x;}};
 }
 const gS=mostrador($('gSpd'),{max:180,step:10,lbl:20,red:[160,180],big:40,sub:'km/h',
-  extra:'<g id="limMark" class="grot" style="opacity:0"><line x1="176" y1="100" x2="197" y2="100" stroke="#ff3b3b" stroke-width="4" stroke-linecap="round"/></g><g id="limSign" class="nolim"><circle cx="100" cy="158" r="15" fill="#fff" stroke="#e01b1b" stroke-width="4.5"/><text id="limTxt" x="100" y="163">--</text></g>'});
+  extra:'<g id="limMark" class="grot" style="opacity:0"><line x1="176" y1="100" x2="197" y2="100" stroke="#ff3b3b" stroke-width="4" stroke-linecap="round"/></g><g id="limSign" class="nolim"><circle cx="100" cy="158" r="15" fill="#fff" stroke="#e01b1b" stroke-width="4.5"/><text id="limTxt" x="100" y="163">--</text></g><text id="limSt" class="gsm" x="100" y="186"></text>'});
 const gM=mostrador($('gMan'),{max:500,step:25,lbl:250,red:[0,20],big:34,sub:'metros até a manobra',
   extra:'<g id="mArrow" transform="translate(88 140) scale(.38)" style="color:var(--ac)"></g>'});
 function setGauge(k){gS.set(k);}
@@ -633,11 +674,11 @@ function limiteLocal(p){
 }
 async function buscaLimite(){
   if(!pos)return;
-  if(modo==='nav'&&limWays){const v=limiteLocal(pos);if(v!==lim.v){lim.v=v;pintaLimite();}return;}
+  if(modo==='nav'&&limWays){const v=limiteLocal(pos),st=v?'ok':'sem';if(v!==lim.v||st!==lim.st){lim.v=v;lim.st=st;pintaLimite();}return;}
   if(lim.busy)return;const agora=Date.now();
   if(agora-lim.t<6000)return;
   if(lim.at&&dist(lim.at,pos)<70&&agora-lim.t<30000)return;
-  lim.busy=true;lim.t=agora;const aqui=pos;
+  lim.busy=true;lim.t=agora;const aqui=pos;let achou=false;if(!lim.v&&!lim.st){lim.st='busca';pintaLimite();}
   const q=`[out:json][timeout:8];way(around:30,${aqui[1]},${aqui[0]})[highway][maxspeed];out tags geom;`;
   for(const h of OV){try{
     const r=await fetch(h+'?data='+encodeURIComponent(q));if(!r.ok)continue;const j=await r.json();
@@ -645,11 +686,14 @@ async function buscaLimite(){
     for(const w of j.elements||[]){const v=parseLim(w.tags&&w.tags.maxspeed);if(!v||!w.geometry)continue;
       const g=w.geometry.map(n=>[n.lon,n.lat]);let d=1e9;for(let i=0;i<g.length-1;i++)d=Math.min(d,segDist(aqui,g[i],g[i+1]));
       if(ruaAtual&&w.tags.name===ruaAtual)d-=15;if(d<bd){bd=d;best=v;}}
-    lim.v=best;lim.at=aqui;break;}catch(e){}}
+    lim.v=best;lim.at=aqui;lim.st=best?'ok':'sem';achou=true;break;}catch(e){}}
+  if(!achou)lim.st='erro';
   lim.busy=false;pintaLimite();
 }
 function pintaLimite(){
   const sg=$('limSign');if(!sg)return;
+  $('limSt').textContent=lim.v?'':lim.st==='erro'?'sem conexão':lim.st==='sem'?'sem dado':lim.st==='busca'?'buscando…':'';
+  $('limSt').style.fill=lim.st==='erro'?'#ff8f7a':'';
   sg.classList.toggle('nolim',!lim.v);$('limTxt').textContent=lim.v||'--';
   const mk=$('limMark');mk.style.opacity=lim.v?1:0;if(lim.v)mk.style.transform=`rotate(${gS.ang(lim.v)}deg)`;
 }
