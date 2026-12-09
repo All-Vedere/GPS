@@ -84,31 +84,47 @@ body{background:#07090c}
 #mdist{color:#fff;text-shadow:0 0 14px #2ee07a66}
 #mtxt{color:var(--ac)}#mrua{color:var(--mut);opacity:1}
 #vNav{padding:12px 14px}
-#gauge{position:fixed;left:max(8px,env(safe-area-inset-left));z-index:4;width:132px;height:132px;top:calc(var(--st) + 150px);border-radius:50%;background:radial-gradient(circle,#0a0e12f2 0 62%,#0a0e12cc 70%,#0a0e1200 72%);display:none}
-body.nav #gauge{display:block}
-#gauge svg{width:100%;height:100%;overflow:visible;display:block}
-.trk{fill:none;stroke:#18222a;stroke-width:9;stroke-linecap:round}
-.arc{fill:none;stroke:var(--ac);stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset .8s ease-out,stroke .3s;filter:drop-shadow(0 0 5px #2ee07aaa)}
-.ring{fill:none;stroke:#2ee07a;stroke-opacity:.35;stroke-width:1.5;filter:drop-shadow(0 0 4px #2ee07a)}
-.tk{stroke:#3c4855;stroke-width:1.4}.tk.M{stroke:#a9b6c3;stroke-width:2.4}
-.tl{fill:#7f8c9b;font:600 10px 'Chakra Petch',sans-serif;text-anchor:middle;dominant-baseline:middle}
-.acf{fill:var(--ac)}
-#ponteiro{transform-box:view-box;transform-origin:100px 100px;transition:transform .8s cubic-bezier(.3,1.3,.5,1)}
-#limMark{transform-box:view-box;transform-origin:100px 100px;transition:transform .5s}
-#gnum{fill:#fff;font:700 34px 'Chakra Petch',sans-serif;text-anchor:middle}
-#gun{fill:var(--mut);font:600 10px 'Chakra Petch',sans-serif;text-anchor:middle}
-#limTxt{font:700 15px 'Chakra Petch',sans-serif;text-anchor:middle;fill:#111}
+/* mostradores (painel estilo carro) */
+.gz{position:fixed;z-index:4;display:none;border-radius:50%;background:radial-gradient(circle,#0a0e12 0 58%,#0a0e12c8 66%,#0a0e1200 72%);transition:box-shadow .3s}
+body.nav .gz,body.nav #gDir{display:block}
+.gz svg{width:100%;height:100%;overflow:visible;display:block}
+.gtr{fill:none;stroke:#1d3a4a;stroke-width:2}
+.gva{fill:none;stroke:var(--ac);stroke-width:3;filter:drop-shadow(0 0 4px var(--ac));transition:stroke-dashoffset .8s ease-out}
+.grz{fill:none;stroke:#ff3b3b;stroke-width:5;filter:drop-shadow(0 0 4px #ff3b3b)}
+.gtk{stroke:#56636f;stroke-width:1.2}.gtk.M{stroke:#c9d4de;stroke-width:2.2}
+.gtl{fill:#9fb0c0;font:600 11px 'Chakra Petch',sans-serif;text-anchor:middle;dominant-baseline:middle}
+.gnd{stroke:var(--ac);stroke-width:3.5;stroke-linecap:round;filter:drop-shadow(0 0 5px var(--ac))}
+.grot{transform-box:view-box;transform-origin:100px 100px;transition:transform .8s cubic-bezier(.3,1.2,.5,1)}
+.gbig{fill:#fff;font:700 40px 'Chakra Petch',sans-serif;text-anchor:middle}
+.gsm{fill:#7f8c9b;font:600 10px 'Chakra Petch',sans-serif;text-anchor:middle}
+#gMan.alerta .gva,#gSpd.over .gva{stroke:#ff3b3b;filter:drop-shadow(0 0 5px #ff3b3b)}
+#gMan.alerta .gnd,#gSpd.over .gnd{stroke:#ff3b3b;filter:drop-shadow(0 0 6px #ff3b3b)}
+#gMan.alerta .gbig,#gSpd.over .gbig{fill:#ff6464}
+#gMan.alerta{box-shadow:0 0 0 2px #ff3b3b,0 0 30px #ff3b3baa}
+#limTxt{font:700 14px 'Chakra Petch',sans-serif;text-anchor:middle;fill:#111}
 .nolim circle{fill:#1a2027;stroke:#3a4450}.nolim #limTxt{fill:#7f8c9b}
-.over .arc{stroke:#ff3b3b;filter:drop-shadow(0 0 7px #ff3b3b)}.over .ring{stroke:#ff3b3b}.over #gnum{fill:#ff6464}
-.over #ponteiro path{fill:#ff3b3b}.over #limSign{animation:pisca .6s infinite alternate}
+#gSpd.over #limSign{animation:pisca .6s infinite alternate}
 @keyframes pisca{to{opacity:.3}}
 #alerta{position:fixed;inset:0;pointer-events:none;z-index:3;transition:box-shadow .4s}
 body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 #side{display:flex;align-items:center;gap:10px}
 #eta{flex:1}#eta .lbl{display:block}
-@media (orientation:landscape) and (max-height:600px){
- body.nav #sheet{left:auto;width:min(440px,52vw);background:none;padding-right:max(14px,env(safe-area-inset-right))}
- body.nav #gauge{width:min(132px,37vh);height:min(132px,37vh)}
+/* celular deitado: velocímetro à esquerda, manobra + inclinação à direita, mapa no centro */
+#gSpd{left:max(14px,env(safe-area-inset-left));top:50%;transform:translateY(-50%);width:min(250px,64vh);height:min(250px,64vh)}
+#gDir{position:fixed;z-index:4;display:none;right:max(22px,env(safe-area-inset-right));top:calc(var(--st) + 6px);bottom:calc(var(--sb) + 6px);width:min(176px,45vh)}
+#gDir .gz{position:absolute;left:0;width:100%}
+#gMan{top:0;height:min(176px,45vh)}#gLean{bottom:0;height:min(160px,41vh);border-radius:40%}
+@media (orientation:landscape){
+ body.nav #top{left:50%;right:auto;transform:translateX(-50%);width:min(330px,42vw);padding:calc(var(--st) + 8px) 0 0}
+ body.nav #sheet{left:50%;right:auto;transform:translateX(-50%);width:min(330px,42vw);background:none;padding:0 0 calc(var(--sb) + 8px)}
+ body.nav #vNav{padding:8px 10px 8px 14px}body.nav #eta b{font-size:22px}body.nav .ic{width:44px;height:44px}
+ body.nav #man{padding:10px 14px}body.nav #seta{width:46px;height:46px}body.nav #mdist{font-size:30px}body.nav #mtxt{font-size:15px}
+}
+/* celular em pé: mostradores menores acima da barra */
+@media (orientation:portrait){
+ #gSpd{top:auto;transform:none;left:8px;bottom:calc(var(--sb) + 120px);width:160px;height:160px}
+ #gDir{top:auto;right:8px;bottom:calc(var(--sb) + 116px);width:122px;height:250px}
+ #gMan{height:122px}#gLean{height:112px}
 }
 </style>
 </head>
@@ -168,7 +184,8 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
   </div>
 </section>
 
-<div id="gauge"></div>
+<div id="gSpd" class="gz"></div>
+<div id="gDir"><div id="gMan" class="gz"></div><div id="gLean" class="gz"></div></div>
 <div id="alerta"></div>
 <div id="toast"></div>
 
@@ -190,7 +207,20 @@ let modo='idle',pos=null,head=0,vel=0,seguir=true,dest=null,rota=null,sim=null,m
 let ultimoRecalc=0,foraCount=0,avisos={};
 
 /* ---------- mapa ---------- */
-const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/positron',center:[-47.8825,-15.7942],zoom:12,attributionControl:{compact:true},pitchWithRotate:true});
+/* mapa com cache para uso sem internet */
+const CACHE='rumo-mapa-v1';
+async function cfetch(url,o={}){
+  let c=null;try{c=await caches.open(CACHE);}catch(e){}
+  if(c&&!o.rede){try{const m=await c.match(url);if(m)return m;}catch(e){}}
+  try{const r=await fetch(url,{signal:o.sig});if(r.ok&&c)c.put(url,r.clone()).catch(()=>{});return r;}
+  catch(e){if(c){const m=await c.match(url);if(m)return m;}throw e;}
+}
+maplibregl.addProtocol('cache',async(params,ac)=>{
+  const r=await cfetch('https://'+params.url.slice(8),{sig:ac&&ac.signal});
+  if(!r.ok)throw new Error('HTTP '+r.status);return {data:await r.arrayBuffer()};
+});
+let tileTpl=null;
+const map=new maplibregl.Map({container:'map',style:{version:8,sources:{},layers:[{id:'fundo',type:'background',paint:{'background-color':'#0d0f13'}}]},center:[-47.8825,-15.7942],zoom:12,attributionControl:{compact:true},pitchWithRotate:true});
 function tema(){
   for(const l of map.getStyle().layers){const id=l.id,t=l.type;try{
     if(t==='background')map.setPaintProperty(id,'background-color','#0d0f13');
@@ -205,14 +235,36 @@ function tema(){
       if(l.layout&&l.layout['text-field']){map.setPaintProperty(id,'text-color',/place|city|town/.test(id)?'#c7ced9':'#8a93a3');map.setPaintProperty(id,'text-halo-color','#0d0f13');map.setPaintProperty(id,'text-halo-width',1.4);}}
   }catch(e){}}
 }
-map.on('load',()=>{
-  tema();
+map.on('style.load',()=>{
+  tema();if(map.getSource('rota'))return;
   map.addSource('rota',{type:'geojson',lineMetrics:true,data:{type:'FeatureCollection',features:[]}});
   map.addLayer({id:'rota-brilho',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#2ee07a','line-width':24,'line-opacity':.13,'line-blur':12}});
   map.addLayer({id:'rota-borda',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#04210f','line-width':10,'line-opacity':0}});
   map.addLayer({id:'rota',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':9,'line-opacity':.26,'line-blur':1.5,'line-gradient':['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']}});
   map.addLayer({id:'rota-fio',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':1.6,'line-opacity':.6,'line-gradient':['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']}});
 });
+map.on('style.load',()=>{if(rota){desenhar();}});
+(async()=>{try{
+  const st=await (await cfetch('https://tiles.openfreemap.org/styles/positron',{rede:true})).json();
+  for(const k of Object.keys(st.sources)){const sc=st.sources[k];
+    if(sc.type==='vector'&&sc.url){const tj=await (await cfetch(sc.url,{rede:true})).json();tileTpl=tj.tiles[0];
+      st.sources[k]={type:'vector',tiles:tj.tiles.map(t=>t.replace('https://','cache://')),minzoom:tj.minzoom||0,maxzoom:tj.maxzoom||14,attribution:tj.attribution||''};}}
+  if(st.glyphs)st.glyphs=st.glyphs.replace('https://','cache://');
+  map.setStyle(st,{diff:false});
+  setTimeout(podaCache,15000);
+}catch(e){toast('Sem internet para carregar o mapa');}})();
+async function podaCache(){try{const c=await caches.open(CACHE),ks=await c.keys();if(ks.length>5000)for(const k of ks.slice(0,ks.length-4000))await c.delete(k);}catch(e){}}
+async function salvaMapaRota(){
+  if(!tileTpl||!rota||!('caches' in window))return;
+  const tx=(lo,z)=>Math.floor((lo+180)/360*2**z),ty=(la,z)=>{const r=rad(la);return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z);};
+  const set=new Set();
+  for(let d=0;d<=rota.total+200;d+=200){const p=pontoEm(Math.min(d,rota.total));
+    for(const z of [12,13,14]){const x=tx(p[0],z),y=ty(p[1],z),n=z===14?1:0;
+      for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++)set.add(z+'/'+(x+i)+'/'+(y+j));}}
+  const fila=[...set].slice(0,1500).map(k=>{const [z,x,y]=k.split('/');return tileTpl.replace('{z}',z).replace('{x}',x).replace('{y}',y);});
+  let ok=0;await Promise.all([0,1,2,3].map(async()=>{while(fila.length){const u=fila.shift();try{const r=await cfetch(u);if(r.ok)ok++;}catch(e){}}}));
+  if(ok&&modo==='nav')toast('Mapa da rota salvo para usar sem internet');
+}
 const euEl=document.createElement('div');
 euEl.innerHTML='<svg class="eu" viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="#2ee07a" fill-opacity=".18"/><path d="M17 4 27 28 17 22.5 7 28z" fill="#2ee07a" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
 const eu=new maplibregl.Marker({element:euEl,rotationAlignment:'map',pitchAlignment:'map'});
@@ -255,7 +307,7 @@ function onPos(p,spd,hd,acc){
     const at=store.get('rumo_ativa',null);
     if(at&&Date.now()-at.t<3*3600e3&&modo==='idle'){escolher(at.p,at.nome);toast('Navegação interrompida. Toque em Iniciar para retomar.');}}
   if(pendente&&modo!=='nav'){const q=pendente;pendente=null;escolher(q.p,q.nome);}
-  const kmh=Math.round(vel*3.6);setGauge(kmh);checaLimite(kmh);
+  const kmh=Math.round(vel*3.6);setGauge(kmh);checaLimite(kmh);calcLean();pintaLean();
   let alvo=p;
   if(modo==='nav'){const sp=navegar(acc||10);if(sp)alvo=sp;}
   else if(seguir&&modo==='idle')map.easeTo({center:p,duration:800});
@@ -391,7 +443,8 @@ async function iniciar(simulado){
   if(!rota)return;falar('');pedirTela();
   if(!simulado)store.set('rumo_ativa',{p:dest.p,nome:dest.nome,t:Date.now()});
   document.body.classList.add('nav');try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();}catch(e){}
-  modo='nav';seguir=true;avisos={};foraCount=0;mostrar('nav');
+  modo='nav';seguir=true;avisos={};foraCount=0;leanMax=[0,0];lean=0;mostrar('nav');
+  baixaLimitesRota();salvaMapaRota();
   $('bwrap').classList.add('hide');$('man').classList.remove('hide');$('centro').classList.add('hide');
   if(simulado){let d=0;pos=rota.C[0];
     sim=setInterval(()=>{d+=15;const a=pontoEm(d),b=pontoEm(d+8);onPos(a,15,brg(a,b),5);},1000);}
@@ -409,7 +462,7 @@ function navegar(acc){
   /* próxima manobra */
   let k=rota.ini.findIndex(x=>x>s.along+2);if(k<0)k=rota.steps.length-1;
   const st=rota.steps[k],faltam=Math.max(0,rota.ini[k]-s.along);
-  desenharSeta(st);$('mdist').textContent=fKm(faltam);$('mtxt').textContent=cap(frase({...st,name:''},1).trim());
+  desenharSeta(st);setManobra(faltam,$('seta').innerHTML);$('mdist').textContent=fKm(faltam);$('mtxt').textContent=cap(frase({...st,name:''},1).trim());
   $('mrua').textContent=st.name||(st.ref||'');ruaAtual=(rota.steps[k-1]||st).name||'';buscaLimite();
   const longe=vel>20?1000:vel>11?500:300,a=avisos[k]||(avisos[k]={});
   if(faltam<=longe&&faltam>200&&!a.l){a.l=1;falar('Em '+falaDist(faltam)+', '+frase(st,0));}
@@ -421,11 +474,11 @@ function navegar(acc){
 }
 async function recalcular(){
   ultimoRecalc=Date.now();foraCount=0;falar('Recalculando rota.');toast('Recalculando…');
-  try{rota=await pedirRota(pos,dest.p);avisos={};desenhar();}catch(e){toast('Sem conexão para recalcular');}
+  try{rota=await pedirRota(pos,dest.p);avisos={};desenhar();baixaLimitesRota();salvaMapaRota();}catch(e){toast('Sem conexão para recalcular');}
 }
 function encerrar(){
   if(sim){clearInterval(sim);sim=null;}
-  store.set('rumo_ativa',null);document.body.classList.remove('nav','over');lim={v:null,at:null,t:0,busy:false};pintaLimite();modo='idle';rota=null;dest=null;desenhar();pin.remove();soltarTela();
+  store.set('rumo_ativa',null);document.body.classList.remove('nav','over');lim={v:null,at:null,t:0,busy:false};limWays=null;pintaLimite();$('gMan').classList.remove('alerta');modo='idle';rota=null;dest=null;desenhar();pin.remove();soltarTela();
   $('man').classList.add('hide');$('bwrap').classList.remove('hide');mostrar('idle');seguir=true;camera(true);
 }
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
@@ -486,30 +539,63 @@ function soltarTela(){try{trava?.release();}catch(e){}trava=null;}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')iniciaGPS();if(document.visibilityState==='visible'&&modo==='nav'){pedirTela();seguir=true;if(pos)navegar(10);}});
 
 
-/* ---------- velocímetro ---------- */
-const GMAX=180,A0=150,SPAN=240;
-const ang=v=>A0+SPAN*Math.max(0,Math.min(v,GMAX))/GMAX;
-const gp=(a,r)=>[(100+r*Math.cos(rad(a))).toFixed(2),(100+r*Math.sin(rad(a))).toFixed(2)];
-const arcD=r=>{const [x1,y1]=gp(A0,r),[x2,y2]=gp(A0+SPAN,r);return `M${x1} ${y1}A${r} ${r} 0 1 1 ${x2} ${y2}`;};
-function montaGauge(){
-  let t='';
-  for(let v=0;v<=GMAX;v+=10){const M=v%20===0,a=ang(v),[x1,y1]=gp(a,M?67:71),[x2,y2]=gp(a,77);
-    t+=`<line class="tk${M?' M':''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-    if(v%40===0){const [lx,ly]=gp(a,57);t+=`<text class="tl" x="${lx}" y="${ly}">${v}</text>`;}}
-  $('gauge').innerHTML=`<svg viewBox="0 0 200 200" aria-label="Velocímetro">
-  <circle class="ring" cx="100" cy="100" r="98"/>
-  <path class="trk" d="${arcD(87)}"/><path id="garc" class="arc" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" d="${arcD(87)}"/>
-  ${t}
-  <g id="limMark" style="opacity:0"><line x1="160" y1="100" x2="94" y2="100" transform="translate(0 0)" stroke="none"/><line x1="164" y1="100" x2="194" y2="100" stroke="#ff3b3b" stroke-width="4" stroke-linecap="round"/></g>
-  <g id="ponteiro"><path d="M136 97.5 L182 100 L136 102.5Z" class="acf"/></g>
-  <circle cx="100" cy="100" r="35" fill="#0a0e12" stroke="#22303a" stroke-width="1.5"/>
-  <text id="gnum" x="100" y="111">0</text><text id="gun" x="100" y="126">km/h</text>
-  <g id="limSign" class="nolim"><circle cx="100" cy="166" r="17" fill="#fff" stroke="#e01b1b" stroke-width="5"/><text id="limTxt" x="100" y="171.5">--</text></g>
-  </svg>`;
+/* ---------- mostradores ---------- */
+const GA0=135,GSP=270;
+const gpt=(a,r,cx=100,cy=100)=>[(cx+r*Math.cos(rad(a))).toFixed(1),(cy+r*Math.sin(rad(a))).toFixed(1)];
+const garc=(r,a1,a2,cx=100,cy=100)=>{const [x1,y1]=gpt(a1,r,cx,cy),[x2,y2]=gpt(a2,r,cx,cy);return `M${x1} ${y1}A${r} ${r} 0 ${a2-a1>180?1:0} 1 ${x2} ${y2}`;};
+function mostrador(el,o){
+  const ang=v=>GA0+GSP*Math.max(0,Math.min(v,o.max))/o.max;let t='';
+  for(let v=0;v<=o.max;v+=o.step){const M=v%o.lbl===0,a=ang(v),[x1,y1]=gpt(a,M?78:83),[x2,y2]=gpt(a,88);
+    t+=`<line class="gtk${M?' M':''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+    if(M){const [lx,ly]=gpt(a,66);t+=`<text class="gtl" x="${lx}" y="${ly}">${v}</text>`;}}
+  el.innerHTML=`<svg viewBox="0 0 200 200"><path class="gtr" d="${garc(92,GA0,GA0+GSP)}"/>
+  <path class="gva" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" d="${garc(92,GA0,GA0+GSP)}"/>
+  <path class="grz" d="${garc(92,ang(o.red[0]),ang(o.red[1]))}"/>${t}${o.extra||''}
+  <g class="grot gneedle"><line class="gnd" x1="156" y1="100" x2="190" y2="100"/></g>
+  <text class="gbig" x="100" y="${(98+o.big*.2).toFixed(0)}" style="font-size:${o.big}px">0</text><text class="gsm" x="100" y="122">${o.sub}</text></svg>`;
+  const q=x=>el.querySelector(x);
+  return {ang,set(v,txt){q('.gneedle').style.transform=`rotate(${ang(v)}deg)`;q('.gva').style.strokeDashoffset=100-100*Math.max(0,Math.min(v,o.max))/o.max;q('.gbig').textContent=txt??Math.round(v);},sub:x=>{q('.gsm').textContent=x;}};
 }
-function setGauge(k){
-  const p=$('ponteiro');if(!p)return;
-  p.style.transform=`rotate(${ang(k)}deg)`;$('garc').style.strokeDashoffset=100-100*Math.min(k,GMAX)/GMAX;$('gnum').textContent=k;
+const gS=mostrador($('gSpd'),{max:180,step:10,lbl:20,red:[160,180],big:40,sub:'km/h',
+  extra:'<g id="limMark" class="grot" style="opacity:0"><line x1="176" y1="100" x2="197" y2="100" stroke="#ff3b3b" stroke-width="4" stroke-linecap="round"/></g><g id="limSign" class="nolim"><circle cx="100" cy="158" r="15" fill="#fff" stroke="#e01b1b" stroke-width="4.5"/><text id="limTxt" x="100" y="163">--</text></g>'});
+const gM=mostrador($('gMan'),{max:500,step:25,lbl:250,red:[0,20],big:34,sub:'metros até a manobra',
+  extra:'<g id="mArrow" transform="translate(88 140) scale(.38)" style="color:var(--ac)"></g>'});
+function setGauge(k){gS.set(k);}
+function setManobra(m,svg){
+  const km=m>=1000;gM.set(Math.min(m,500),km?(m/1000).toFixed(1).replace('.',','):String(m<100?Math.round(m):Math.round(m/10)*10));
+  gM.sub(km?'km até a manobra':'metros até a manobra');$('gMan').classList.toggle('alerta',m<=20);
+  if(svg!=null)$('mArrow').innerHTML=svg;
+}
+/* inclinação: calculada pela velocidade e pelo quanto a direção muda (física da curva) */
+const LCY=124,lang=d=>270+Math.max(-60,Math.min(60,d));
+(()=>{let t='';
+  for(let d=-60;d<=60;d+=5){const M=d%15===0,[x1,y1]=gpt(lang(d),M?78:83,100,LCY),[x2,y2]=gpt(lang(d),88,100,LCY);
+    t+=`<line class="gtk${M?' M':''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+    if(d%30===0){const [lx,ly]=gpt(lang(d),67,100,LCY);t+=`<text class="gtl" x="${lx}" y="${ly}">${Math.abs(d)}°</text>`;}}
+  $('gLean').innerHTML=`<svg viewBox="0 0 200 180"><path class="gtr" d="${garc(92,210,330,100,LCY)}"/>
+  <path id="lArc" class="gva" style="stroke-dasharray:none" d=""/>
+  <path class="grz" d="${garc(92,210,225,100,LCY)}"/><path class="grz" d="${garc(92,315,330,100,LCY)}"/>${t}
+  <circle id="mxE" r="0" fill="#ffb020"/><circle id="mxD" r="0" fill="#ffb020"/>
+  <g class="grot gneedle" style="transform-origin:100px ${LCY}px"><line class="gnd" x1="100" y1="${LCY-48}" x2="100" y2="${LCY-92}"/></g>
+  <text class="gbig" x="100" y="141" style="font-size:30px">0°</text><text id="lSub" class="gsm" x="100" y="156">inclinação</text>
+  <text id="mxTxt" class="gsm" x="100" y="174" style="fill:#ffb020">máx E 0° · D 0°</text></svg>`;})();
+let lean=0,leanMax=[0,0],ultH=null,ultHT=0;
+function calcLean(){
+  const t=performance.now();
+  if(ultH==null||vel<4){ultH=head;ultHT=t;lean+=(0-lean)*.4;return;}
+  const dt=(t-ultHT)/1000;if(dt<.2)return;
+  const dh=((head-ultH+540)%360)-180;ultH=head;ultHT=t;
+  let l=Math.atan(vel*rad(dh)/dt/9.81)*180/Math.PI;l=Math.max(-60,Math.min(60,l));lean+=(l-lean)*.6;
+  if(modo==='nav'){if(lean<0)leanMax[0]=Math.max(leanMax[0],-lean);else leanMax[1]=Math.max(leanMax[1],lean);}
+}
+function pintaLean(){
+  const L=$('gLean'),a=Math.round(lean),ab=Math.abs(a);
+  L.querySelector('.gneedle').style.transform=`rotate(${Math.max(-60,Math.min(60,lean))}deg)`;
+  L.querySelector('.gbig').textContent=ab+'°';$('lSub').textContent=ab<2?'inclinação':'inclinação · '+(a<0?'esquerda':'direita');
+  $('lArc').setAttribute('d',ab<1?'':garc(92,Math.min(270,lang(lean)),Math.max(270,lang(lean)),100,LCY));
+  const [e,d]=leanMax.map(Math.round);$('mxTxt').textContent=`máx E ${e}° · D ${d}°`;
+  const pe=gpt(lang(-e),99,100,LCY),pd=gpt(lang(d),99,100,LCY);
+  for(const [id,v,pp] of [['mxE',e,pe],['mxD',d,pd]]){const c=$(id);c.setAttribute('r',v?3.5:0);c.setAttribute('cx',pp[0]);c.setAttribute('cy',pp[1]);}
 }
 /* ---------- limite da via (OpenStreetMap / Overpass) ---------- */
 const OV=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
@@ -518,8 +604,37 @@ const parseLim=s=>{const m=/^\s*(\d+)\s*(mph)?/i.exec(s||'');return m?Math.round
 function segDist(p,a,b){const kx=111320*Math.cos(rad(p[1])),ky=110540;
   const ax=(a[0]-p[0])*kx,ay=(a[1]-p[1])*ky,dx=(b[0]-a[0])*kx,dy=(b[1]-a[1])*ky,L=dx*dx+dy*dy;
   let t=L?-(ax*dx+ay*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(ax+t*dx,ay+t*dy);}
+let limWays=null;
+async function baixaLimitesRota(){
+  limWays=null;if(!rota)return;const r0=rota;
+  const pts=[];for(let d=0;d<=r0.total;d+=60)pts.push(pontoEm(d));pts.push(r0.C[r0.C.length-1]);
+  const res=[];
+  for(let i=0;i<pts.length;i+=400){const ch=pts.slice(i,i+401);
+    const q=`[out:json][timeout:25];way(around:25,${ch.map(p=>p[1].toFixed(6)+','+p[0].toFixed(6)).join(',')})[highway][maxspeed];out tags geom;`;
+    let ok=false;
+    for(const h of OV){try{
+      const r=await fetch(h,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+      if(!r.ok)continue;const j=await r.json();
+      for(const w of j.elements||[]){const v=parseLim(w.tags&&w.tags.maxspeed);if(!v||!w.geometry)continue;
+        const g=w.geometry.map(n=>[n.lon,n.lat]);const b=[1e9,1e9,-1e9,-1e9];
+        for(const c of g){b[0]=Math.min(b[0],c[0]);b[1]=Math.min(b[1],c[1]);b[2]=Math.max(b[2],c[0]);b[3]=Math.max(b[3],c[1]);}
+        res.push({v,nome:w.tags.name||'',g,b});}
+      ok=true;break;}catch(e){}}
+    if(!ok)return;}
+  if(rota===r0)limWays=res;
+}
+function limiteLocal(p){
+  const pad=.0004;let best=null,bd=1e9;
+  for(const w of limWays){if(p[0]<w.b[0]-pad||p[0]>w.b[2]+pad||p[1]<w.b[1]-pad||p[1]>w.b[3]+pad)continue;
+    for(let i=0;i<w.g.length-1;i++){let d=segDist(p,w.g[i],w.g[i+1]);if(d>30)continue;
+      let dh=Math.abs(((brg(w.g[i],w.g[i+1])-head+540)%360)-180);dh=Math.min(dh,180-dh);if(dh<30)d-=8;
+      if(ruaAtual&&w.nome===ruaAtual)d-=10;if(d<bd){bd=d;best=w.v;}}}
+  return best;
+}
 async function buscaLimite(){
-  if(!pos||lim.busy)return;const agora=Date.now();
+  if(!pos)return;
+  if(modo==='nav'&&limWays){const v=limiteLocal(pos);if(v!==lim.v){lim.v=v;pintaLimite();}return;}
+  if(lim.busy)return;const agora=Date.now();
   if(agora-lim.t<6000)return;
   if(lim.at&&dist(lim.at,pos)<70&&agora-lim.t<30000)return;
   lim.busy=true;lim.t=agora;const aqui=pos;
@@ -536,11 +651,11 @@ async function buscaLimite(){
 function pintaLimite(){
   const sg=$('limSign');if(!sg)return;
   sg.classList.toggle('nolim',!lim.v);$('limTxt').textContent=lim.v||'--';
-  const mk=$('limMark');mk.style.opacity=lim.v?1:0;if(lim.v)mk.style.transform=`rotate(${ang(lim.v)}deg)`;
+  const mk=$('limMark');mk.style.opacity=lim.v?1:0;if(lim.v)mk.style.transform=`rotate(${gS.ang(lim.v)}deg)`;
 }
 function checaLimite(k){
   const over=!!(lim.v&&modo==='nav'&&k>lim.v);
-  $('gauge').classList.toggle('over',over);document.body.classList.toggle('over',over&&k>lim.v+5);
+  $('gSpd').classList.toggle('over',over);document.body.classList.toggle('over',over&&k>lim.v+5);
   if(over&&k>lim.v+5){overN++;
     if(overN>=3&&Date.now()-ultAlerta>30000){ultAlerta=Date.now();if(!mudo)bip();falar('Atenção. Limite da via: '+lim.v+' quilômetros por hora.');}}
   else overN=0;
@@ -548,10 +663,7 @@ function checaLimite(k){
 function bip(){try{const c=actx;if(!c)return;const o=c.createOscillator(),g=c.createGain(),t=c.currentTime;
   o.type='square';o.frequency.value=880;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.25,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.35);
   o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.4);}catch(e){}}
-montaGauge();
-const posGauge=()=>{const r=$('man').getBoundingClientRect();if(r.height)$('gauge').style.top=(r.bottom+10)+'px';};
-try{new ResizeObserver(posGauge).observe($('man'));}catch(e){}addEventListener('resize',posGauge);
-window.__rumo={setGauge,lim:v=>{lim.v=v;pintaLimite();},checa:k=>checaLimite(k)};
+window.__rumo={setGauge,setManobra,lim:v=>{lim.v=v;pintaLimite();},checa:k=>checaLimite(k),lean:(v,e,d)=>{lean=v;leanMax=[e,d];pintaLean();}};
 
 /* ---------- favoritos ---------- */
 const favs=()=>store.get('rumo_favs',[]);
