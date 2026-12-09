@@ -144,6 +144,10 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 .dbox b{font-size:19px}.dbox span{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #dlgIn{height:50px;border-radius:12px;border:1px solid #2a313b;background:#0d1116;color:var(--ink);font:inherit;font-size:17px;padding:0 14px;outline:none}
 #dlgIn:focus{border-color:var(--ac)}
+.alts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}.alts.hide{display:none}
+.alt{text-align:left;padding:8px 10px;border-radius:12px;background:#1a2027;border:1px solid #2a313b;min-width:0;min-height:44px}
+.alt b{display:block;font-size:17px}.alt small{display:block;color:#8a93a3;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alt.on{border-color:var(--ac);background:#12261b;box-shadow:0 0 12px #2ee07a44}.alt.on b{color:var(--ac)}
 </style>
 </head>
 <body>
@@ -188,6 +192,7 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
       <div><b id="pd">–</b><span class="lbl">distância</span></div>
       <div><b id="pc">–</b><span class="lbl">chegada</span></div>
     </div>
+    <div id="alts" class="alts hide"></div>
     <div class="row">
       <button class="btn go" id="iniciar">Iniciar</button>
       <button class="btn" id="simular">Simular</button>
@@ -269,12 +274,14 @@ function tema(){
 map.on('style.load',()=>{
   tema();if(map.getSource('rota'))return;
   map.addSource('rota',{type:'geojson',lineMetrics:true,data:{type:'FeatureCollection',features:[]}});
+  map.addSource('alts',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  map.addLayer({id:'alts',type:'line',source:'alts',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#6b7480','line-width':7,'line-opacity':.55}});
   map.addLayer({id:'rota-brilho',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#2ee07a','line-width':24,'line-opacity':.13,'line-blur':12}});
   map.addLayer({id:'rota-borda',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#04210f','line-width':10,'line-opacity':0}});
   map.addLayer({id:'rota',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':9,'line-opacity':.26,'line-blur':1.5,'line-gradient':['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']}});
   map.addLayer({id:'rota-fio',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':1.6,'line-opacity':.6,'line-gradient':['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']}});
 });
-map.on('style.load',()=>{if(rota){desenhar();}});
+map.on('style.load',()=>{if(rota){desenhar();desenhaAlts();}});
 (async()=>{try{
   const st=await (await cfetch('https://tiles.openfreemap.org/styles/positron',{rede:true})).json();
   for(const k of Object.keys(st.sources)){const sc=st.sources[k];
@@ -523,6 +530,8 @@ async function buscar(v){
 $('q').addEventListener('keydown',e=>{if(e.key==='Enter'&&lerLocal($('q').value)){irParaColado($('q').value);return;}if(e.key==='Enter'){const v=$('q').value.trim();if(v.length>=2){clearTimeout(bT);buscar(v);}$('q').blur();}});
 map.on('click',async e=>{
   if(modo==='nav')return;
+  if(modo==='prev'&&map.getLayer('alts')){const q=e.point,f=map.queryRenderedFeatures([[q.x-14,q.y-14],[q.x+14,q.y+14]],{layers:['alts']});
+    if(f.length){selRota(f[0].properties.i);return;}}
   if(!$('res').classList.contains('hide')){$('res').classList.add('hide');return;}
   const p=[e.lngLat.lng,e.lngLat.lat];let nome='Ponto no mapa';
   try{const r=await fetchT(`https://photon.komoot.io/reverse?lon=${p[0]}&lat=${p[1]}`,4000);const j=await r.json();const pr=j.features[0]?.properties;
@@ -531,16 +540,37 @@ map.on('click',async e=>{
 });
 
 /* ---------- rota (OSRM) ---------- */
-async function pedirRota(de,para){
-  const u=`https://router.project-osrm.org/route/v1/driving/${de[0]},${de[1]};${para[0]},${para[1]}?overview=full&geometries=geojson&steps=true`;
+async function pedirRota(de,para){return (await pedirRotas(de,para,false))[0];}
+async function pedirRotas(de,para,alts){
+  const u=`https://router.project-osrm.org/route/v1/driving/${de[0]},${de[1]};${para[0]},${para[1]}?overview=full&geometries=geojson&steps=true${alts?'&alternatives=3':''}`;
   const r=await fetch(u);const j=await r.json();
   if(j.code!=='Ok'||!j.routes.length)throw new Error('sem rota');
-  const rt=j.routes[0],C=rt.geometry.coordinates,cum=[0];
+  return j.routes.slice(0,3).map(montaRota);
+}
+function montaRota(rt){
+  const C=rt.geometry.coordinates,cum=[0];
   for(let i=1;i<C.length;i++)cum.push(cum[i-1]+dist(C[i-1],C[i]));
   const steps=rt.legs[0].steps;let soma=0;const ini=[];
   for(const s of steps){ini.push(soma);soma+=s.distance;}
   const k=soma?cum[cum.length-1]/soma:1;
-  return {C,cum,total:cum[cum.length-1],dur:rt.duration,steps,ini:ini.map(x=>x*k),last:0};
+  let via='',vd=0;for(const s of steps){const n=s.name||s.ref||'';if(n&&s.distance>vd){vd=s.distance;via=n;}}
+  return {C,cum,total:cum[cum.length-1],dur:rt.duration,steps,ini:ini.map(x=>x*k),last:0,via};
+}
+let rotas=[];
+function desenhaAlts(){
+  const s=map.getSource('alts');if(!s)return;
+  const f=modo==='prev'?rotas.map((r,i)=>({type:'Feature',properties:{i},geometry:{type:'LineString',coordinates:r.C}})).filter(x=>rotas[x.properties.i]!==rota):[];
+  s.setData({type:'FeatureCollection',features:f});
+}
+function pintaAlts(){
+  const box=$('alts');box.innerHTML='';box.classList.toggle('hide',rotas.length<2);
+  rotas.forEach((r,i)=>{const b=document.createElement('button');b.className='alt'+(r===rota?' on':'');
+    const t=document.createElement('b');t.textContent=fT(r.dur);const k=document.createElement('small');k.textContent=fKm(r.total);
+    const v=document.createElement('small');v.textContent=r.via?'via '+r.via:'—';b.append(t,k,v);b.onclick=()=>selRota(i);box.append(b);});
+}
+function selRota(i){
+  if(!rotas[i])return;rota=rotas[i];desenhar();desenhaAlts();pintaAlts();
+  $('pt').textContent=fT(rota.dur);$('pd').textContent=fKm(rota.total);$('pc').textContent=fH(rota.dur);
 }
 function desenhar(){
   const s=map.getSource('rota');if(!s)return;
@@ -555,10 +585,10 @@ async function escolher(p,nome){
   dest={p,nome};pin.setLngLat(p).addTo(map);
   if(!pos){pendente={p,nome};toast('Aguardando o GPS… a rota aparece assim que o sinal chegar');iniciaGPS();return;}
   modo='prev';$('pnome').textContent=nome;mostrar('prev');$('pt').textContent='…';$('pd').textContent='…';$('pc').textContent='…';
-  try{rota=await pedirRota(pos,p);}catch(e){toast('Não foi possível traçar a rota');return;}
-  desenhar();
-  $('pt').textContent=fT(rota.dur);$('pd').textContent=fKm(rota.total);$('pc').textContent=fH(rota.dur);
-  const b=new maplibregl.LngLatBounds();rota.C.forEach(c=>b.extend(c));
+  rotas=[];pintaAlts();
+  try{rotas=await pedirRotas(pos,p,true);}catch(e){toast('Não foi possível traçar a rota');return;}
+  selRota(0);
+  const b=new maplibregl.LngLatBounds();rotas.forEach(r=>r.C.forEach(c=>b.extend(c)));
   map.fitBounds(b,{padding:{top:110,bottom:260,left:50,right:50},duration:800,pitch:0,bearing:0});
   marcaEstrela();
 }
@@ -583,6 +613,7 @@ async function iniciar(simulado){
   if(!rota)return;falar('');pedirTela();
   if(!simulado)store.set('rumo_ativa',{p:dest.p,nome:dest.nome,t:Date.now()});
   document.body.classList.add('nav');try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();}catch(e){}
+  rotas=[];desenhaAlts();
   modo='nav';seguir=true;avisos={};foraCount=0;leanMax=[0,0];lean=0;mostrar('nav');
   baixaLimitesRota();salvaMapaRota();recolheBarras();
   $('bwrap').classList.add('hide');$('man').classList.remove('hide');
@@ -880,7 +911,7 @@ function mostrar(v){
 $('iniciar').onclick=()=>iniciar(false);
 $('livre').onclick=iniciarLivre;
 $('simular').onclick=()=>iniciar(true);
-$('cancelar').onclick=()=>{modo='idle';rota=null;dest=null;desenhar();pin.remove();mostrar('idle');camera(true);};
+$('cancelar').onclick=()=>{rotas=[];modo='idle';desenhaAlts();rota=null;dest=null;desenhar();pin.remove();mostrar('idle');camera(true);};
 $('sair').onclick=()=>{falar('');speechSynthesis?.cancel();encerrar();};
 pintaFavs();mostrar('idle');addEventListener('resize',()=>mostrar(modo));
 }
