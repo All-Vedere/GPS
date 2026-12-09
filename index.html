@@ -457,6 +457,36 @@ async function viaNominatim(v,c,sig,perto){
   return j.map(x=>{const partes=(x.display_name||'').split(', ');
     return {p:[+x.lon,+x.lat],nome:x.name||partes[0]||'Local',sub:partes.slice(1,4).join(' · ')};});
 }
+/* ---------- busca do Google (Places) ---------- */
+const GKEY='AIzaSyBfNDwXRpTmd69xuxDCXApdxy1MJV8re8g';
+let gLib=null,gCarga=null,gToken=null,gFalhou=0;
+function carregaGoogle(){
+  if(gLib)return Promise.resolve(gLib);
+  if(gCarga)return gCarga;
+  gCarga=new Promise((ok,err)=>{
+    const t=setTimeout(()=>err(new Error('timeout')),7000);
+    window.__rumoG=async()=>{try{gLib=await google.maps.importLibrary('places');clearTimeout(t);ok(gLib);}catch(e){err(e);}};
+    const sc=document.createElement('script');sc.async=true;sc.onerror=()=>err(new Error('script'));
+    sc.src=`https://maps.googleapis.com/maps/api/js?key=${GKEY}&v=weekly&loading=async&language=pt-BR&region=BR&callback=__rumoG`;
+    document.head.append(sc);
+  }).catch(e=>{gCarga=null;throw e;});
+  return gCarga;
+}
+window.gm_authFailure=()=>{gFalhou=Date.now();console.warn('Chave do Google recusada');};
+async function viaGoogle(v,c){
+  if(gFalhou&&Date.now()-gFalhou<600000)throw new Error('chave recusada');
+  const P=await carregaGoogle();if(!gToken)gToken=new P.AutocompleteSessionToken();
+  const req={input:v,sessionToken:gToken,language:'pt-BR',region:'br',locationBias:{center:{lat:c[1],lng:c[0]},radius:50000}};
+  if(pos)req.origin={lat:pos[1],lng:pos[0]};
+  const r=await Promise.race([P.AutocompleteSuggestion.fetchAutocompleteSuggestions(req),new Promise((_,e)=>setTimeout(()=>e(new Error('timeout')),5000))]);
+  return (r.suggestions||[]).filter(x=>x.placePrediction).slice(0,8).map(x=>{const pp=x.placePrediction;
+    return {g:pp,nome:(pp.mainText&&pp.mainText.text)||pp.text.text,sub:(pp.secondaryText&&pp.secondaryText.text)||'',m:pp.distanceMeters};});
+}
+async function escolheGoogle(it){
+  try{const pl=it.g.toPlace();await pl.fetchFields({fields:['location','displayName']});gToken=null;
+    escolher([pl.location.lng(),pl.location.lat()],(pl.displayName)||it.nome);}
+  catch(e){gToken=null;toast('Não consegui abrir esse lugar. Tente de novo.');}
+}
 const semAc=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 function ordena(lista,v,c){
   const pals=semAc(v).split(/\s+/).filter(w=>w.length>1);const vis=[];
@@ -468,7 +498,14 @@ function ordena(lista,v,c){
 async function buscar(v){
   bAb?.abort();const ab=bAb=new AbortController();const box=$('res');
   box.innerHTML='<button disabled><small>Buscando…</small></button>';box.classList.remove('hide');
-  const c=pos||map.getCenter().toArray();let todos=[],resp=0,falhas=0;
+  const c=pos||map.getCenter().toArray();
+  if(GKEY){try{const l=await viaGoogle(v,c);if(ab.signal.aborted)return;
+    if(l.length){box.innerHTML='';
+      for(const it of l){const b=document.createElement('button'),bb=document.createElement('b'),sm=document.createElement('small');
+        bb.textContent=it.nome;sm.textContent=it.sub+(it.m!=null?'  —  '+fKm(it.m):'');b.append(bb,sm);
+        b.onclick=()=>{box.classList.add('hide');$('q').blur();escolheGoogle(it);};box.append(b);}
+      return;}}
+    catch(e){if(ab.signal.aborted)return;console.warn('Google indisponível, usando busca gratuita',e);}}let todos=[],resp=0,falhas=0;
   const pinta=()=>{
     if(ab.signal.aborted)return;const l=ordena(todos,v,c);box.innerHTML='';
     if(!l.length){box.innerHTML=resp<3?'<button disabled><small>Buscando…</small></button>':falhas>=3?'<button disabled><small>Sem resposta da busca. Verifique a internet e tente de novo.</small></button>':'<button disabled><small>Nada encontrado. Tente o nome com a cidade, ex.: “… Brasília”.</small></button>';return;}
