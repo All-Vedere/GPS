@@ -23,6 +23,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 #map{position:fixed;inset:0}
 button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
 .hide{display:none!important}
+html.aba body{overflow:visible;height:calc(100% + 120px)}html.aba{overflow-y:auto}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 #top{position:fixed;left:0;right:0;top:0;padding:calc(var(--st) + 10px) 12px 0;z-index:5;pointer-events:none}
@@ -116,10 +117,17 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 #gDir .gz{position:absolute;left:0;width:100%}
 #gMan{top:0;height:min(176px,45vh)}#gLean{bottom:0;height:min(160px,41vh);border-radius:40%}
 @media (orientation:landscape){
- body.nav #top{left:50%;right:auto;transform:translateX(-50%);width:min(330px,42vw);padding:calc(var(--st) + 8px) 0 0}
- body.nav #sheet{left:50%;right:auto;transform:translateX(-50%);width:min(330px,42vw);background:none;padding:0 0 calc(var(--sb) + 8px)}
- body.nav #vNav{padding:8px 10px 8px 14px}body.nav #eta b{font-size:22px}body.nav .ic{width:44px;height:44px}
- body.nav #man{padding:10px 14px}body.nav #seta{width:46px;height:46px}body.nav #mdist{font-size:30px}body.nav #mtxt{font-size:15px}
+ #gSpd{width:min(190px,50vh);height:min(190px,50vh)}
+ #gDir{width:min(130px,38vh)}
+ #gMan{height:min(130px,38vh)}#gLean{height:min(118px,35vh)}
+ body.nav #top{left:50%;right:auto;transform:translateX(-50%);width:min(340px,44vw);padding:calc(var(--st) + 6px) 0 0}
+ body.nav #man{padding:6px 12px;gap:10px;border-radius:14px}
+ body.nav #seta{width:34px;height:34px}body.nav #mdist{font-size:22px}body.nav #mtxt{font-size:13px;margin-top:1px}body.nav #mrua{font-size:12px}
+ body.nav #sheet{left:50%;right:auto;transform:translateX(-50%);width:min(340px,44vw);background:none;padding:0 0 calc(var(--sb) + 6px)}
+ body.nav #vNav{padding:6px 8px 6px 12px;border-radius:14px}
+ body.nav #eta .lbl{display:none}body.nav #eta b{display:inline;font-size:19px}body.nav #nr{font-size:13px;margin-left:8px}
+ body.nav .ic{width:38px;height:38px;border-radius:10px}body.nav .ic svg{width:20px;height:20px}
+ body.nav #centro{right:calc(min(130px,38vh) + 34px)!important;bottom:calc(var(--sb) + 10px)!important;width:44px;height:44px}
 }
 /* celular em pé: mostradores menores acima da barra */
 @media (orientation:portrait){
@@ -199,6 +207,9 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 <script>
 {
 const $=id=>document.getElementById(id);
+const ehApp=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+if(!ehApp)document.documentElement.classList.add('aba');
+const recolheBarras=()=>{if(!ehApp)setTimeout(()=>{try{window.scrollTo({top:120,behavior:'smooth'});}catch(e){window.scrollTo(0,120);}},250);};
 const R=6371000,rad=d=>d*Math.PI/180;
 const dist=(a,b)=>{const dLa=rad(b[1]-a[1]),dLo=rad(b[0]-a[0]);const x=Math.sin(dLa/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(x));};
 const brg=(a,b)=>{const y=Math.sin(rad(b[0]-a[0]))*Math.cos(rad(b[1]));const x=Math.cos(rad(a[1]))*Math.sin(rad(b[1]))-Math.sin(rad(a[1]))*Math.cos(rad(b[1]))*Math.cos(rad(b[0]-a[0]));return (Math.atan2(y,x)*180/Math.PI+360)%360;};
@@ -330,7 +341,8 @@ function onPos(p,spd,hd,acc){
 }
 /* ---------- movimento suave da seta e da câmera ---------- */
 let cur=null,curH=0,camZ=17,raf=0,ultFix=0;const an={de:null,para:null,hDe:0,hPara:0,t0:0,dur:1000};
-const padNav=()=>(innerWidth>innerHeight&&innerHeight<600)?{top:innerHeight*.45,bottom:0,left:0,right:0}:{top:innerHeight*.38,bottom:$('sheet').offsetHeight-20,left:0,right:0};
+const livreBaixo=()=>{const r=$('sheet').getBoundingClientRect();return Math.max(0,innerHeight-r.top)+24;};
+const padNav=()=>(innerWidth>innerHeight)?{top:Math.max(innerHeight*.42,($('top').getBoundingClientRect().bottom||0)+10),bottom:livreBaixo(),left:Math.min(190,innerHeight*.5)+10,right:Math.min(130,innerHeight*.38)+20}:{top:innerHeight*.38,bottom:$('sheet').offsetHeight-20,left:0,right:0};
 function animar(p,h){
   const agora=performance.now();
   an.dur=ultFix?Math.max(250,Math.min(1600,agora-ultFix)):0;ultFix=agora;
@@ -493,7 +505,7 @@ async function iniciar(simulado){
   if(!simulado)store.set('rumo_ativa',{p:dest.p,nome:dest.nome,t:Date.now()});
   document.body.classList.add('nav');try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();}catch(e){}
   modo='nav';seguir=true;avisos={};foraCount=0;leanMax=[0,0];lean=0;mostrar('nav');
-  baixaLimitesRota();salvaMapaRota();
+  baixaLimitesRota();salvaMapaRota();recolheBarras();
   $('bwrap').classList.add('hide');$('man').classList.remove('hide');$('centro').classList.add('hide');
   if(simulado){let d=0,v=0;pos=rota.C[0];
     sim=setInterval(()=>{
