@@ -117,13 +117,13 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 #gDir .gz{position:absolute;left:0;width:100%}
 #gMan{top:0;height:min(176px,45vh)}#gLean{bottom:0;height:min(160px,41vh);border-radius:40%}
 @media (orientation:landscape){
- #gSpd{width:min(220px,58vh);height:min(220px,58vh)}
+ #gSpd{width:min(254px,67vh);height:min(254px,67vh)}
  #gDir{width:min(150px,44vh)}
  #gMan{height:min(150px,44vh)}#gLean{height:min(136px,40vh)}
- body.nav #top{left:50%;right:auto;transform:translateX(-50%);width:min(340px,44vw);padding:calc(var(--st) + 6px) 0 0}
+ body.nav #top{left:50%;right:auto;transform:translateX(-50%);width:min(306px,38vw);padding:calc(var(--st) + 6px) 0 0}
  body.nav #man{padding:6px 12px;gap:10px;border-radius:14px}
  body.nav #seta{width:34px;height:34px}body.nav #mdist{font-size:22px}body.nav #mtxt{font-size:13px;margin-top:1px}body.nav #mrua{font-size:12px}
- body.nav #sheet{left:50%;right:auto;transform:translateX(-50%);width:min(340px,44vw);background:none;padding:0 0 calc(var(--sb) + 6px)}
+ body.nav #sheet{left:50%;right:auto;transform:translateX(-50%);width:min(306px,38vw);background:none;padding:0 0 calc(var(--sb) + 6px)}
  body.nav #vNav{padding:6px 8px 6px 12px;border-radius:14px}
  body.nav #eta .lbl{display:none}body.nav #eta b{display:inline;font-size:19px}body.nav #nr{font-size:13px;margin-left:8px}
  body.nav .ic{width:38px;height:38px;border-radius:10px}body.nav .ic svg{width:20px;height:20px}
@@ -382,7 +382,7 @@ function onPos(p,spd,hd,acc){
 /* ---------- movimento suave da seta e da câmera ---------- */
 let cur=null,curH=0,camZ=17,raf=0,ultFix=0;const an={de:null,para:null,hDe:0,hPara:0,t0:0,dur:1000};
 const livreBaixo=()=>{const r=$('sheet').getBoundingClientRect();return Math.max(0,innerHeight-r.top)+24;};
-const padNav=()=>(innerWidth>innerHeight)?{top:Math.max(innerHeight*.42,($('top').getBoundingClientRect().bottom||0)+10),bottom:livreBaixo(),left:Math.min(220,innerHeight*.58)+10,right:Math.min(150,innerHeight*.44)+20}:{top:innerHeight*.38,bottom:$('sheet').offsetHeight-20,left:0,right:0};
+const padNav=()=>(innerWidth>innerHeight)?{top:Math.max(innerHeight*.42,($('top').getBoundingClientRect().bottom||0)+10),bottom:livreBaixo(),left:Math.min(254,innerHeight*.67)+10,right:Math.min(150,innerHeight*.44)+20}:{top:innerHeight*.38,bottom:$('sheet').offsetHeight-20,left:0,right:0};
 function animar(p,h){
   const agora=performance.now();
   an.dur=ultFix?Math.max(250,Math.min(1600,agora-ultFix)):0;ultFix=agora;
@@ -887,7 +887,7 @@ function calcLean(){
 }
 function marcaMax(){if(modo==='nav'){if(lean<0)leanMax[0]=Math.max(leanMax[0],-lean);else leanMax[1]=Math.max(leanMax[1],lean);}}
 /* ---------- inclinação pelo sensor do iPhone (giroscópio + GPS corrigindo) ---------- */
-const sens={ativo:false,ok:false,g:null,g0:store.get('rumo_g0',null),f:null,fus:0,lh:0,corr:0,sinal:store.get('rumo_lsinal',1),t:0,w:0,ultPint:0,ultEv:0};
+const sens={ativo:false,ok:false,g:null,g0:store.get('rumo_g0',null),f:null,fus:0,lh:0,corr:0,sinal:store.get('rumo_lsinal2',-1),t:0,w:0,ultPint:0,ultEv:0};
 const v3={dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
   norm:a=>{const n=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/n,a[1]/n,a[2]/n];}};
 function eixoFrente(g0){const z=[0,0,1],d=v3.dot(z,g0);return v3.norm([z[0]-d*g0[0],z[1]-d*g0[1],z[2]-d*g0[2]]);}
@@ -904,7 +904,7 @@ function aoMover(e){
   let ref,k;
   if(vel>4){ref=leanGPS;k=.35;                                                                 /* andando: GPS corrige o desvio do giroscópio */
     if(Math.abs(leanGPS)>8&&Math.abs(sens.lh)>5){sens.corr+=Math.sign(leanGPS)*Math.sign(sens.lh);
-      if(sens.corr<-25){sens.sinal*=-1;sens.corr=0;sens.fus=leanGPS;store.set('rumo_lsinal',sens.sinal);}
+      if(sens.corr<-25){sens.sinal*=-1;sens.corr=0;sens.fus=leanGPS;store.set('rumo_lsinal2',sens.sinal);}
       else if(sens.corr>25)sens.corr=25;}}
   else{const c=v3.cross(sens.g0,sens.g);ref=-Math.atan2(v3.dot(c,sens.f),v3.dot(sens.g0,sens.g))*180/Math.PI*sens.sinal;k=1.2;}   /* parado: acelerômetro */
   sens.fus+=(ref-sens.fus)*Math.min(1,k*dt);
