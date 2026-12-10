@@ -570,6 +570,34 @@ function montaRotaG(g){
   const traf=((g.travelAdvisory||{}).speedReadingIntervals||[]).filter(x=>x.speed&&x.speed!=='NORMAL').map(x=>({de:x.startPolylinePointIndex||0,ate:x.endPolylinePointIndex,v:x.speed}));
   return {C,cum,total:cum[cum.length-1],dur,atraso:dur-est,steps,ini:ini.map(x=>x*k),last:0,via:g.description||'',trafego:traf,g:true};
 }
+/* encaixa o trajeto do Google nas ruas do mapa (OpenStreetMap), pra linha não serrilhar nem cortar fora da pista */
+function pontoProx(C,p,de,ate){let b=de,bd=1e12;for(let i=de;i<Math.min(ate,C.length-1);i++){const d=segDist(p,C[i],C[i+1]);if(d<bd){bd=d;b=i;}}return {i:b,d:bd};}
+async function encaixaNoMapa(r){
+  const n=Math.min(400,Math.max(8,Math.round(r.total/90))),passo=r.total/n,amostra=[];
+  for(let k=0;k<=n;k++)amostra.push(pontoEm2(r,Math.min(r.total,k*passo)));
+  const pedacos=[];for(let i=0;i<amostra.length-1;i+=89)pedacos.push(amostra.slice(i,i+90));
+  const res=await Promise.all(pedacos.map(async pc=>{
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),5000);
+    try{const u=`https://router.project-osrm.org/match/v1/driving/${pc.map(p=>p[0].toFixed(6)+','+p[1].toFixed(6)).join(';')}?overview=full&geometries=geojson&gaps=ignore&tidy=false&radiuses=${pc.map(()=>30).join(';')}`;
+      const j=await (await fetch(u,{signal:c.signal})).json();if(j.code!=='Ok'||!j.matchings||j.matchings.length!==1)throw new Error('match');
+      return j.matchings[0].geometry.coordinates;}finally{clearTimeout(t);}}));
+  const N=[];for(const g of res){for(const p of g){const u=N[N.length-1];if(!u||dist(u,p)>.5)N.push(p);}}
+  if(N.length<2)return;
+  const cum=[0];for(let i=1;i<N.length;i++)cum.push(cum[i-1]+dist(N[i-1],N[i]));const tot=cum[cum.length-1];
+  if(Math.abs(tot-r.total)/r.total>.12)return;                             /* encaixe muito diferente: mantém o traçado do Google */
+  let dmax=0;for(let k=0;k<=n;k+=Math.max(1,Math.floor(n/40)))dmax=Math.max(dmax,pontoProx(N,amostra[k],0,N.length).d);
+  if(dmax>45)return;
+  const Cg=r.C,novo={C:N,cum,total:tot};
+  /* reancora as manobras e os trechos de trânsito no novo traçado */
+  let j=0;const ini=r.steps.map((st,k)=>{if(k===r.steps.length-1)return tot;const q=pontoProx(N,st.maneuver.location,Math.max(0,j-5),N.length);j=q.i;
+    const a=N[q.i],b=N[q.i+1]||a,L=dist(a,b)||1,t=Math.max(0,Math.min(1,(dist(a,st.maneuver.location))/L));return cum[q.i]+t*(cum[Math.min(q.i+1,cum.length-1)]-cum[q.i]);});
+  for(let k=1;k<ini.length;k++)if(ini[k]<ini[k-1])ini[k]=ini[k-1];
+  const tr=(r.trafego||[]).map(x=>{const a=pontoProx(N,Cg[x.de],0,N.length).i,b=pontoProx(N,Cg[Math.min(x.ate,Cg.length-1)],a,N.length).i+1;return {de:a,ate:Math.max(a+1,b),v:x.v};});
+  Object.assign(r,novo,{ini,trafego:tr,last:0});
+}
+function pontoEm2(r,d){const {C,cum}=r;let lo=0,hi=cum.length-1;if(d>=cum[hi])return C[hi];
+  while(hi-lo>1){const m=(lo+hi)>>1;if(cum[m]<=d)lo=m;else hi=m;}const t=(d-cum[lo])/((cum[hi]-cum[lo])||1);
+  return [C[lo][0]+t*(C[hi][0]-C[lo][0]),C[lo][1]+t*(C[hi][1]-C[lo][1])];}
 async function viaGoogleRotas(de,para,alts){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);
   try{const r=await fetch('https://routes.googleapis.com/directions/v2:computeRoutes',{method:'POST',signal:c.signal,
@@ -578,7 +606,8 @@ async function viaGoogleRotas(de,para,alts){
         travelMode:'DRIVE',routingPreference:'TRAFFIC_AWARE',computeAlternativeRoutes:!!alts,extraComputations:['TRAFFIC_ON_POLYLINE'],
         polylineQuality:'HIGH_QUALITY',languageCode:'pt-BR',units:'METRIC'})});
     if(!r.ok)throw new Error('routes '+r.status);const j=await r.json();
-    const l=(j.routes||[]).filter(x=>x.polyline).map(montaRotaG);if(!l.length)throw new Error('sem rota');return l.slice(0,3);}
+    const l=(j.routes||[]).filter(x=>x.polyline).map(montaRotaG).slice(0,3);if(!l.length)throw new Error('sem rota');
+    await Promise.all(l.map(r=>encaixaNoMapa(r).catch(()=>{})));return l;}
   finally{clearTimeout(t);}
 }
 async function pedirRotas(de,para,alts){
@@ -650,13 +679,14 @@ function desenhaTransito(de){
   s.setData({type:'FeatureCollection',features:f});
 }
 function desenhar(){
-  desenhaTransito(0);
+  progAnt=-1;desenhaTransito(0);
   const s=map.getSource('rota');if(!s)return;
   s.setData(rota?{type:'Feature',geometry:{type:'LineString',coordinates:rota.C}}:{type:'FeatureCollection',features:[]});
   map.setPaintProperty('rota','line-gradient',['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']);map.setPaintProperty('rota-fio','line-gradient',['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']);
 }
+let progAnt=-1;
 function progresso(f){
-  f=Math.min(.9999,Math.max(.0001,f));
+  f=Math.min(.9999,Math.max(.0001,f));if(Math.abs(f-progAnt)<.002)return;progAnt=f;
   try{const e=['step',['line-progress'],'#4a505b',f,'#2ee07a'];map.setPaintProperty('rota','line-gradient',e);map.setPaintProperty('rota-fio','line-gradient',e);}catch(e){}
 }
 async function escolher(p,nome){
