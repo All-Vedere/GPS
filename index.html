@@ -264,6 +264,7 @@ let tileTpl=null;
 const map=new maplibregl.Map({container:'map',style:{version:8,sources:{},layers:[{id:'fundo',type:'background',paint:{'background-color':'#0d0f13'}}]},center:[-47.8825,-15.7942],zoom:12,attributionControl:{compact:true},pitchWithRotate:true});
 function tema(){
   for(const l of map.getStyle().layers){const id=l.id,t=l.type;try{
+    if(t==='line'&&/minor|service|track|path|link|ramp/.test(id)&&!/rail|water|boundary|casing/.test(id)&&(l.minzoom||0)>12)map.setLayerZoomRange(id,12,24);
     if(t==='background')map.setPaintProperty(id,'background-color','#0d0f13');
     else if(t==='fill'){let c='#14171c';
       if(/water/.test(id))c='#0e1c28';else if(/park|wood|grass|landcover/.test(id))c='#111914';else if(/building/.test(id))c='#1a1d23';
@@ -575,18 +576,19 @@ function pontoProx(C,p,de,ate){let b=de,bd=1e12;for(let i=de;i<Math.min(ate,C.le
 async function encaixaNoMapa(r){
   const n=Math.min(400,Math.max(8,Math.round(r.total/90))),passo=r.total/n,amostra=[];
   for(let k=0;k<=n;k++)amostra.push(pontoEm2(r,Math.min(r.total,k*passo)));
-  const pedacos=[];for(let i=0;i<amostra.length-1;i+=89)pedacos.push(amostra.slice(i,i+90));
-  const res=await Promise.all(pedacos.map(async pc=>{
+  const pedacos=[];for(let i=0;i<amostra.length-1;i+=89)pedacos.push({pc:amostra.slice(i,i+90),d0:i*passo,d1:Math.min(r.total,(i+89)*passo)});
+  const trecho=(d0,d1)=>{const o=[pontoEm2(r,d0)];for(let i=0;i<r.C.length;i++)if(r.cum[i]>d0&&r.cum[i]<d1)o.push(r.C[i]);o.push(pontoEm2(r,d1));return o;};
+  const res=await Promise.all(pedacos.map(async({pc,d0,d1})=>{
     const c=new AbortController(),t=setTimeout(()=>c.abort(),5000);
     try{const u=`https://router.project-osrm.org/match/v1/driving/${pc.map(p=>p[0].toFixed(6)+','+p[1].toFixed(6)).join(';')}?overview=full&geometries=geojson&gaps=ignore&tidy=false&radiuses=${pc.map(()=>30).join(';')}`;
-      const j=await (await fetch(u,{signal:c.signal})).json();if(j.code!=='Ok'||!j.matchings||j.matchings.length!==1)throw new Error('match');
-      return j.matchings[0].geometry.coordinates;}finally{clearTimeout(t);}}));
+      const j=await (await fetch(u,{signal:c.signal})).json();if(j.code!=='Ok'||!j.matchings||!j.matchings.length)return trecho(d0,d1);   /* pedaço sem encaixe: usa o traçado do Google */
+      return [].concat(...j.matchings.map(m=>m.geometry.coordinates));}catch(e){return trecho(d0,d1);}finally{clearTimeout(t);}}));
   const N=[];for(const g of res){for(const p of g){const u=N[N.length-1];if(!u||dist(u,p)>.5)N.push(p);}}
   if(N.length<2)return;
   const cum=[0];for(let i=1;i<N.length;i++)cum.push(cum[i-1]+dist(N[i-1],N[i]));const tot=cum[cum.length-1];
-  if(Math.abs(tot-r.total)/r.total>.12)return;                             /* encaixe muito diferente: mantém o traçado do Google */
+  if(Math.abs(tot-r.total)/r.total>.25){console.warn('encaixe descartado: comprimento',tot,r.total);return;}                             /* encaixe muito diferente: mantém o traçado do Google */
   let dmax=0;for(let k=0;k<=n;k+=Math.max(1,Math.floor(n/40)))dmax=Math.max(dmax,pontoProx(N,amostra[k],0,N.length).d);
-  if(dmax>45)return;
+  if(dmax>90){console.warn('encaixe descartado: distância',dmax);return;}
   const Cg=r.C,novo={C:N,cum,total:tot};
   /* reancora as manobras e os trechos de trânsito no novo traçado */
   let j=0;const ini=r.steps.map((st,k)=>{if(k===r.steps.length-1)return tot;const q=pontoProx(N,st.maneuver.location,Math.max(0,j-5),N.length);j=q.i;
