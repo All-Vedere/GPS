@@ -148,6 +148,7 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 .alt{text-align:left;padding:8px 10px;border-radius:12px;background:#1a2027;border:1px solid #2a313b;min-width:0;min-height:44px}
 .alt b{display:block;font-size:17px}.alt small{display:block;color:#8a93a3;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .alt.on{border-color:var(--ac);background:#12261b;box-shadow:0 0 12px #2ee07a44}.alt.on b{color:var(--ac)}
+#gSpd .gneedle,#gSpd .gva{transition-duration:.12s;transition-timing-function:linear}
 </style>
 </head>
 <body>
@@ -338,7 +339,7 @@ function iniciaGPS(){
   if(!('geolocation' in navigator)){toast('Este aparelho não tem GPS disponível');return;}
   const g=navigator.geolocation;
   if(watchId!=null)try{g.clearWatch(watchId);}catch(e){}
-  watchId=g.watchPosition(gpsOk,gpsErro,{enableHighAccuracy:true,maximumAge:3000,timeout:15000});
+  watchId=g.watchPosition(gpsOk,gpsErro,{enableHighAccuracy:true,maximumAge:0,timeout:15000});
   if(!pos)g.getCurrentPosition(p=>{if(!pos)gpsOk(p);},()=>{},{enableHighAccuracy:false,maximumAge:120000,timeout:10000});
 }
 $('gpsBtn').onclick=()=>{
@@ -349,21 +350,24 @@ $('gpsBtn').onclick=()=>{
 iniciaGPS();
 setInterval(()=>{if(!sim&&Date.now()-ultFixT>20000)iniciaGPS();},20000);
 
-let primeiro=true,lastT=0,arranque=0;
+let primeiro=true,lastT=0,arranque=0,velA=0,velT=0;
 function onPos(p,spd,hd,acc){
   const ant=pos;pos=p;
+  const vAnt=vel,tAgora=performance.now();
   if(spd!=null&&spd>=0){
     if(sim)vel=spd;
     else{const ruim=(acc||99)>20;
-      if(vel===0){arranque=(spd>=(ruim?4:2.5))?arranque+1:0;if(arranque>=2)vel=spd;}   /* parado: só sai do 0 com 2 leituras seguidas acima de ~9 km/h */
-      else{vel=vel*.35+spd*.65;if(spd<1.6||vel<1.6){vel=0;arranque=0;}}}}
+      if(vel===0){arranque=(spd>=(ruim?4:2.2))?arranque+1:0;if(arranque>=(ruim?2:1))vel=spd;}   /* parado: sai do 0 já na 1ª leitura boa acima de ~8 km/h */
+      else{vel=spd;if(spd<1.6){vel=0;arranque=0;}}}}            /* em movimento: velocidade do GPS direto, sem média */
   else if(ant)vel=0;
+  /* aceleração estimada para o ponteiro andar entre uma leitura e outra */
+  const dtv=(tAgora-velT)/1000;velA=(vel>0&&vAnt>0&&dtv>0.3&&dtv<3)?Math.max(-4,Math.min(4,(vel-vAnt)/dtv)):0;velT=tAgora;
   if(hd!=null&&!isNaN(hd)&&hd>=0&&vel>2)head=hd;else if(ant&&vel>2&&dist(ant,p)>8)head=brg(ant,p);
   if(primeiro){primeiro=false;map.jumpTo({center:p,zoom:15});
     const at=store.get('rumo_ativa',null);
     if(at&&Date.now()-at.t<3*3600e3&&modo==='idle'){escolher(at.p,at.nome);toast('Navegação interrompida. Toque em Iniciar para retomar.');}}
   if(pendente&&modo!=='nav'){const q=pendente;pendente=null;escolher(q.p,q.nome);}
-  const kmh=Math.round(vel*3.6);setGauge(kmh);checaLimite(kmh);calcLean();pintaLean();
+  const kmh=Math.round(vel*3.6);checaLimite(kmh);calcLean();pintaLean();
   let alvo=p;
   if(modo==='nav'&&rota){const sp=navegar(acc||10);if(sp)alvo=sp;}
   else if(modo==='nav'&&livre){
@@ -822,6 +826,14 @@ let gM,gKmMax=0;
 function montaGM(){gM=mostrador($('gMan'),{max:500,step:25,lbl:250,red:[0,20],big:34,sub:'metros até a manobra',
   extra:'<g id="mArrow" transform="translate(88 140) scale(.38)" style="color:var(--ac)"></g>'});gKmMax=0;}
 montaGM();
+/* velocímetro a cada quadro: usa a última velocidade + a aceleração até a próxima leitura (no máx. 1 s) */
+let kmhMostrado=-1;
+(function velLoop(){
+  const t=Math.min(1,(performance.now()-velT)/1000);
+  let v=vel>0?Math.max(0,vel+velA*t):0;const k=Math.round(v*3.6);
+  if(k!==kmhMostrado){try{gS.set(v*3.6,String(k));kmhMostrado=k;}catch(e){}}
+  requestAnimationFrame(velLoop);
+})();
 /* modo rodar livre: mostrador de km rodados no lugar da manobra */
 let livre=null;
 function montaGKm(max){gKmMax=max;gM=mostrador($('gMan'),{max,step:max/20,lbl:max/2,red:[0,0],big:34,sub:'km rodados'});}
