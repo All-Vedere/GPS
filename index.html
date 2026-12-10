@@ -291,13 +291,13 @@ map.on('style.load',()=>{
   tema();viasExtras();if(map.getSource('rota'))return;
   map.addSource('rota',{type:'geojson',lineMetrics:true,data:{type:'FeatureCollection',features:[]}});
   map.addSource('alts',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
-  map.addLayer({id:'alts',type:'line',source:'alts',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#6b7480','line-width':7,'line-opacity':.55}});
-  map.addLayer({id:'rota-brilho',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#2ee07a','line-width':24,'line-opacity':.13,'line-blur':12}});
+  map.addLayer({id:'alts',type:'line',source:'alts',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#6b7480','line-width':9,'line-opacity':.55}});
+  map.addLayer({id:'rota-brilho',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#2ee07a','line-width':['interpolate',['linear'],['zoom'],12,24,15,34,17,42],'line-opacity':.15,'line-blur':14}});
   map.addLayer({id:'rota-borda',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#04210f','line-width':10,'line-opacity':0}});
-  map.addLayer({id:'rota',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':9,'line-opacity':.26,'line-blur':1.5,'line-gradient':['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']}});
+  map.addLayer({id:'rota',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#2ee07a','line-width':['interpolate',['linear'],['zoom'],12,9,15,14,17,19],'line-opacity':.30,'line-blur':1.5}});
   map.addSource('transito',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
-  map.addLayer({id:'transito',type:'line',source:'transito',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['match',['get','v'],'TRAFFIC_JAM','#ff3b3b','#ffb020'],'line-width':7,'line-opacity':.9,'line-blur':.6}});
-  map.addLayer({id:'rota-fio',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':1.6,'line-opacity':.6,'line-gradient':['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']}});
+  map.addLayer({id:'transito',type:'line',source:'transito',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['match',['get','v'],'TRAFFIC_JAM','#ff3b3b','#ffb020'],'line-width':['interpolate',['linear'],['zoom'],12,7,15,11,17,15],'line-opacity':.9,'line-blur':.6}});
+  map.addLayer({id:'rota-fio',type:'line',source:'rota',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#2ee07a','line-width':2.4,'line-opacity':.65}});
 });
 map.on('style.load',()=>{if(rota){desenhar();desenhaAlts();}});
 (async()=>{try{
@@ -398,7 +398,7 @@ const padNav=()=>(innerWidth>innerHeight)?{top:Math.max(innerHeight*.42,($('top'
 function animar(p,h){
   const agora=performance.now();
   an.dur=ultFix?Math.max(250,Math.min(1600,agora-ultFix)):0;ultFix=agora;
-  an.de=cur||p;an.para=p;an.hDe=curH;an.hPara=h;an.t0=agora;
+  an.de=cur||p;an.para=p;an.hDe=curH;an.hPara=h;an.t0=agora;an.aDe=(an.aCur!=null&&modo==='nav')?an.aCur:an.aPara;
   if(!cur){cur=p;curH=h;eu.setLngLat(p).setRotation(h);}
   if(!eu._map)eu.addTo(map);if(!raf)raf=requestAnimationFrame(quadro);
 }
@@ -407,6 +407,7 @@ function quadro(now){
   cur=[an.de[0]+(an.para[0]-an.de[0])*k,an.de[1]+(an.para[1]-an.de[1])*k];
   const dh=((an.hPara-an.hDe+540)%360)-180;curH=(an.hDe+dh*k+360)%360;
   eu.setLngLat(cur).setRotation(curH);
+  if(modo==='nav'&&rota&&an.aPara!=null){const aD=an.aDe==null?an.aPara:an.aDe;an.aCur=aD+(an.aPara-aD)*k;corteRota(cur,an.aCur,now);}
   if(modo==='nav'&&seguir){const zt=vel>22?15.6:vel>12?16.4:17.2;camZ+=(zt-camZ)*.03;
     map.jumpTo({center:cur,bearing:curH,pitch:55,zoom:camZ,padding:padNav()});}
   raf=(k<1||(modo==='nav'&&seguir&&Math.abs(camZ-(vel>22?15.6:vel>12?16.4:17.2))>.01))?requestAnimationFrame(quadro):0;
@@ -671,7 +672,7 @@ function montaRota(rt){
 let rotas=[];
 function desenhaAlts(){
   const s=map.getSource('alts');if(!s)return;
-  const f=modo==='prev'?rotas.map((r,i)=>({type:'Feature',properties:{i},geometry:{type:'LineString',coordinates:r.C}})).filter(x=>rotas[x.properties.i]!==rota):[];
+  const f=modo==='prev'?rotas.map((r,i)=>({type:'Feature',properties:{i},geometry:{type:'LineString',coordinates:linhaDe(r).S}})).filter(x=>rotas[x.properties.i]!==rota):[];
   s.setData({type:'FeatureCollection',features:f});
 }
 function pintaAlts(){
@@ -684,22 +685,42 @@ function selRota(i){
   if(!rotas[i])return;rota=rotas[i];desenhar();desenhaAlts();pintaAlts();
   $('pt').textContent=fT(rota.dur);$('pd').textContent=fKm(rota.total);$('pc').textContent=fH(rota.dur);
 }
+/* ---------- linha da rota: cantos arredondados e corte na posição da seta ---------- */
+function arredonda(C){
+  const n=C.length,S=[],A=[];if(n<3){let c=0;C.forEach((p,i)=>{if(i)c+=dist(C[i-1],p);S.push(p);A.push(c);});return {S,A};}
+  let cum=0;S.push(C[0]);A.push(0);
+  for(let i=1;i<n-1;i++){const a=C[i-1],P=C[i],b=C[i+1],la=dist(a,P),lb=dist(P,b);cum+=la;
+    let t=Math.abs(((brg(P,b)-brg(a,P)+540)%360)-180);
+    if(t<12||la<1||lb<1){S.push(P);A.push(cum);continue;}
+    const r=Math.min(t>60?24:14,la*.45,lb*.45),ka=r/la,kb=r/lb,
+      p0=[P[0]+(a[0]-P[0])*ka,P[1]+(a[1]-P[1])*ka],p2=[P[0]+(b[0]-P[0])*kb,P[1]+(b[1]-P[1])*kb],m=t>60?10:5;
+    for(let j=0;j<=m;j++){const u=j/m,v=1-u;
+      S.push([v*v*p0[0]+2*v*u*P[0]+u*u*p2[0],v*v*p0[1]+2*v*u*P[1]+u*u*p2[1]]);A.push(cum-r+2*r*u);}}
+  cum+=dist(C[n-2],C[n-1]);S.push(C[n-1]);A.push(cum);return {S,A};
+}
+function linhaDe(r){if(!r.liso||r.liso.C!==r.C){const o=arredonda(r.C);r.liso={C:r.C,S:o.S,A:o.A};}return r.liso;}
+function idxA(A,d){let lo=0,hi=A.length-1;if(d<=A[0])return 0;if(d>=A[hi])return hi;while(hi-lo>1){const m=(lo+hi)>>1;if(A[m]<=d)lo=m;else hi=m;}return hi;}
+function trechoLiso(r,d0,d1){const L=linhaDe(r);return L.S.slice(idxA(L.A,d0),idxA(L.A,d1)+1);}
 function desenhaTransito(de){
   const s=map.getSource('transito');if(!s)return;
-  const f=(rota&&rota.trafego?rota.trafego:[]).map(t=>{const a=Math.max(t.de,de||0);if(t.ate-a<1)return null;
-    return {type:'Feature',properties:{v:t.v},geometry:{type:'LineString',coordinates:rota.C.slice(a,t.ate+1)}};}).filter(Boolean);
+  const d=de||0;
+  const f=(rota&&rota.trafego?rota.trafego:[]).map(t=>{const a=Math.max(rota.cum[t.de]||0,d),z=rota.cum[t.ate]||0;if(z-a<3)return null;
+    const c=trechoLiso(rota,a,z);if(c.length<2)return null;
+    return {type:'Feature',properties:{v:t.v},geometry:{type:'LineString',coordinates:c}};}).filter(Boolean);
   s.setData({type:'FeatureCollection',features:f});
 }
 function desenhar(){
-  progAnt=-1;desenhaTransito(0);
+  corteAnt=-1;corteT=0;an.aPara=an.aCur=an.aDe=null;desenhaTransito(0);
   const s=map.getSource('rota');if(!s)return;
-  s.setData(rota?{type:'Feature',geometry:{type:'LineString',coordinates:rota.C}}:{type:'FeatureCollection',features:[]});
-  map.setPaintProperty('rota','line-gradient',['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']);map.setPaintProperty('rota-fio','line-gradient',['interpolate',['linear'],['line-progress'],0,'#2ee07a',1,'#2ee07a']);
+  s.setData(rota?{type:'Feature',geometry:{type:'LineString',coordinates:linhaDe(rota).S}}:{type:'FeatureCollection',features:[]});
 }
-let progAnt=-1;
-function progresso(f){
-  f=Math.min(.9999,Math.max(.0001,f));if(Math.abs(f-progAnt)<.002)return;progAnt=f;
-  try{const e=['step',['line-progress'],'#4a505b',f,'#2ee07a'];map.setPaintProperty('rota','line-gradient',e);map.setPaintProperty('rota-fio','line-gradient',e);}catch(e){}
+/* corta o trecho já percorrido exatamente onde a seta está desenhada (a cada quadro da animação) */
+let corteAnt=-1,corteT=0;
+function corteRota(ponto,along,agora){
+  if(!rota||modo!=='nav')return;
+  if(Math.abs(along-corteAnt)<1.2||agora-corteT<90)return;corteAnt=along;corteT=agora;
+  const L=linhaDe(rota),i=idxA(L.A,along+.5),c=[ponto].concat(L.S.slice(i));
+  const s=map.getSource('rota');if(s&&c.length>1)s.setData({type:'Feature',geometry:{type:'LineString',coordinates:c}});
 }
 async function escolher(p,nome){
   dest={p,nome};pin.setLngLat(p).addTo(map);
@@ -755,7 +776,7 @@ function navegar(acc){
   /* fora da rota */
   if(!sim&&s.d>Math.max(40,acc*1.5)){foraCount++;
     if(foraCount>=3&&Date.now()-ultimoRecalc>8000){recalcular();}}else foraCount=0;
-  progresso(s.along/rota.total);if(rota.trafego&&rota.trafego.length)desenhaTransito(s.i);rota.resta=rota.total-s.along;
+  an.aPara=s.along;an.foraRota=s.d>=30;if(rota.trafego&&rota.trafego.length)desenhaTransito(s.along);rota.resta=rota.total-s.along;
   /* próxima manobra */
   let k=rota.ini.findIndex(x=>x>s.along+2);if(k<0)k=rota.steps.length-1;
   const st=rota.steps[k],faltam=Math.max(0,rota.ini[k]-s.along);
