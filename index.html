@@ -1011,8 +1011,7 @@ $('zeraLean').onclick=async()=>{
     if(!sens.g){toast('Sensor de movimento indisponível neste aparelho');return;}
     sens.g0=sens.g.slice();sens.f=eixoFrente(sens.g0);store.set('rumo_g0',sens.g0);
     sens.fus=0;sens.lh=0;sens.corr=0;lean=0;leanMax=[0,0];pintaLean();
-    sens.calib=performance.now();
-    toast('Zero gravado. Agora incline o celular levemente para a DIREITA para ajustar o sentido.');},sens.ok?50:600);
+    sens.calib=0;toast('Zero gravado ✓');},sens.ok?50:600);
 };
 function pintaLean(){
   const L=$('gLean'),a=Math.round(lean),ab=Math.abs(a);
