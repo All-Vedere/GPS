@@ -262,6 +262,16 @@ maplibregl.addProtocol('cache',async(params,ac)=>{
 });
 let tileTpl=null;
 const map=new maplibregl.Map({container:'map',style:{version:8,sources:{},layers:[{id:'fundo',type:'background',paint:{'background-color':'#0d0f13'}}]},center:[-47.8825,-15.7942],zoom:12,attributionControl:{compact:true},pitchWithRotate:true});
+/* desenha as vias de serviço, acessos e vias locais que o estilo do mapa esconde (o Google usa essas vias nas rotas) */
+function viasExtras(){
+  try{if(map.getLayer('vias-extra'))return;const st=map.getStyle(),src=Object.keys(st.sources).find(k=>st.sources[k].type==='vector');if(!src)return;
+    const antes=(st.layers.find(l=>l.type==='symbol')||{}).id;
+    map.addLayer({id:'vias-extra',type:'line',source:src,'source-layer':'transportation',minzoom:13,
+      filter:['in',['get','class'],['literal',['service','track','minor','raceway','busway']]],
+      layout:{'line-cap':'round','line-join':'round'},
+      paint:{'line-color':'#2b3039','line-width':['interpolate',['exponential',1.5],['zoom'],13,1,16,4,18,11]}},antes);
+  }catch(e){}
+}
 function tema(){
   for(const l of map.getStyle().layers){const id=l.id,t=l.type;try{
     if(t==='line'&&/minor|service|track|path|link|ramp/.test(id)&&!/rail|water|boundary|casing/.test(id)&&(l.minzoom||0)>12)map.setLayerZoomRange(id,12,24);
@@ -278,7 +288,7 @@ function tema(){
   }catch(e){}}
 }
 map.on('style.load',()=>{
-  tema();if(map.getSource('rota'))return;
+  tema();viasExtras();if(map.getSource('rota'))return;
   map.addSource('rota',{type:'geojson',lineMetrics:true,data:{type:'FeatureCollection',features:[]}});
   map.addSource('alts',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
   map.addLayer({id:'alts',type:'line',source:'alts',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#6b7480','line-width':7,'line-opacity':.55}});
