@@ -149,6 +149,9 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 .alt b{display:block;font-size:17px}.alt small{display:block;color:#8a93a3;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .alt.on{border-color:var(--ac);background:#12261b;box-shadow:0 0 12px #2ee07a44}.alt.on b{color:var(--ac)}
 #gSpd .gneedle,#gSpd .gva{transition-duration:.12s;transition-timing-function:linear}
+#zeraLean{position:absolute;right:-6px;bottom:calc(min(136px,40vh) - 24px);z-index:5;width:44px;height:44px;border-radius:50%;background:#10161cdd;border:1px solid #2ee07a77;color:var(--ac);display:grid;place-items:center;align-content:center;gap:0;box-shadow:0 0 10px #2ee07a33}
+#zeraLean b{font-size:11px;line-height:1}#zeraLean:active{background:#1d3a2a}
+#gLean .gneedle{transition-duration:.1s;transition-timing-function:linear}
 </style>
 </head>
 <body>
@@ -211,7 +214,7 @@ body.over #alerta{box-shadow:inset 0 0 70px 12px #ff3b3b99}
 </section>
 
 <div id="gSpd" class="gz"></div>
-<div id="gDir"><div id="gMan" class="gz"></div><div id="gLean" class="gz"></div></div>
+<div id="gDir"><div id="gMan" class="gz"></div><div id="gLean" class="gz"></div><button id="zeraLean" aria-label="Gravar posição zero da inclinação"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg><b>0°</b></button></div>
 <div id="alerta"></div>
 <div id="dlg" class="hide"><div class="dbox">
   <b id="dlgT">Salvar favorito</b><span id="dlgEnd"></span>
@@ -684,7 +687,7 @@ function pontoEm(d){
   const t=(d-cum[lo])/((cum[hi]-cum[lo])||1);return [C[lo][0]+t*(C[hi][0]-C[lo][0]),C[lo][1]+t*(C[hi][1]-C[lo][1])];
 }
 async function iniciar(simulado){
-  if(!rota)return;falar('');pedirTela();
+  if(!rota)return;falar('');pedirTela();ativaSensor();
   if(!simulado)store.set('rumo_ativa',{p:dest.p,nome:dest.nome,t:Date.now()});
   document.body.classList.add('nav');try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();}catch(e){}
   rotas=[];desenhaAlts();
@@ -846,6 +849,7 @@ function pintaLivre(){
   $('nr').textContent=tp+' · máx '+Math.round(livre.vmax*3.6)+' km/h';
 }
 function iniciarLivre(){
+  ativaSensor();
   pedirTela();falar('');document.body.classList.add('nav');try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();}catch(e){}
   livre={m:0,t0:Date.now(),vmax:0,ult:pos};modo='nav';rota=null;dest=null;seguir=true;leanMax=[0,0];lean=0;
   $('bwrap').classList.add('hide');$('man').classList.add('hide');$('res').classList.add('hide');mostrar('nav');
@@ -872,15 +876,55 @@ const LCY=124,lang=d=>270+Math.max(-60,Math.min(60,d));
   <g class="grot gneedle" style="transform-origin:100px ${LCY}px"><line class="gnd" x1="100" y1="${LCY-48}" x2="100" y2="${LCY-92}"/></g>
   <text class="gbig" x="100" y="141" style="font-size:30px">0°</text><text id="lSub" class="gsm" x="100" y="156">inclinação</text>
   <text id="mxTxt" class="gsm" x="100" y="174" style="fill:#ffb020">máx E 0° · D 0°</text></svg>`;})();
-let lean=0,leanMax=[0,0],ultH=null,ultHT=0;
+let lean=0,leanGPS=0,leanMax=[0,0],ultH=null,ultHT=0;
 function calcLean(){
   const t=performance.now();
-  if(ultH==null||vel<4){ultH=head;ultHT=t;lean+=(0-lean)*.4;return;}
+  if(ultH==null||vel<4){ultH=head;ultHT=t;leanGPS+=(0-leanGPS)*.4;if(!sens.ativo)lean=leanGPS;return;}
   const dt=(t-ultHT)/1000;if(dt<.2)return;
   const dh=((head-ultH+540)%360)-180;ultH=head;ultHT=t;
-  let l=Math.atan(vel*rad(dh)/dt/9.81)*180/Math.PI;l=Math.max(-60,Math.min(60,l));lean+=(l-lean)*.6;
-  if(modo==='nav'){if(lean<0)leanMax[0]=Math.max(leanMax[0],-lean);else leanMax[1]=Math.max(leanMax[1],lean);}
+  let l=Math.atan(vel*rad(dh)/dt/9.81)*180/Math.PI;l=Math.max(-60,Math.min(60,l));leanGPS+=(l-leanGPS)*.6;
+  if(!sens.ativo){lean=leanGPS;marcaMax();}
 }
+function marcaMax(){if(modo==='nav'){if(lean<0)leanMax[0]=Math.max(leanMax[0],-lean);else leanMax[1]=Math.max(leanMax[1],lean);}}
+/* ---------- inclinação pelo sensor do iPhone (giroscópio + GPS corrigindo) ---------- */
+const sens={ativo:false,ok:false,g:null,g0:store.get('rumo_g0',null),f:null,fus:0,lh:0,corr:0,sinal:store.get('rumo_lsinal',1),t:0,w:0,ultPint:0,ultEv:0};
+const v3={dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross:(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+  norm:a=>{const n=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/n,a[1]/n,a[2]/n];}};
+function eixoFrente(g0){const z=[0,0,1],d=v3.dot(z,g0);return v3.norm([z[0]-d*g0[0],z[1]-d*g0[1],z[2]-d*g0[2]]);}
+if(sens.g0)sens.f=eixoFrente(sens.g0);
+function aoMover(e){
+  const a=e.accelerationIncludingGravity,r=e.rotationRate;if(!a||a.x==null||!r)return;
+  const agora=performance.now(),dt=sens.t?Math.min(.1,(agora-sens.t)/1000):0;sens.t=agora;sens.ultEv=agora;sens.ok=true;
+  const gn=v3.norm([a.x,a.y,a.z]);sens.g=sens.g?v3.norm(sens.g.map((x,i)=>x*.92+gn[i]*.08)):gn;
+  if(!sens.g0||!sens.f||!dt)return;
+  sens.ativo=true;
+  const w=[r.beta||0,r.gamma||0,r.alpha||0],wr=v3.dot(w,sens.f);sens.w=sens.w*.7+wr*.3;        /* filtra a vibração */
+  const passo=-sens.w*dt*sens.sinal;                                                           /* graus de inclinação neste quadro */
+  sens.fus+=passo;sens.lh=sens.lh*(1-dt/5)+passo;
+  let ref,k;
+  if(vel>4){ref=leanGPS;k=.35;                                                                 /* andando: GPS corrige o desvio do giroscópio */
+    if(Math.abs(leanGPS)>8&&Math.abs(sens.lh)>5){sens.corr+=Math.sign(leanGPS)*Math.sign(sens.lh);
+      if(sens.corr<-25){sens.sinal*=-1;sens.corr=0;sens.fus=leanGPS;store.set('rumo_lsinal',sens.sinal);}
+      else if(sens.corr>25)sens.corr=25;}}
+  else{const c=v3.cross(sens.g0,sens.g);ref=-Math.atan2(v3.dot(c,sens.f),v3.dot(sens.g0,sens.g))*180/Math.PI*sens.sinal;k=1.2;}   /* parado: acelerômetro */
+  sens.fus+=(ref-sens.fus)*Math.min(1,k*dt);
+  lean=Math.max(-60,Math.min(60,sens.fus));marcaMax();
+  if(agora-sens.ultPint>60){sens.ultPint=agora;pintaLean();}
+}
+async function ativaSensor(){
+  if(sens.pedido)return sens.ok;sens.pedido=true;
+  try{if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function'){const r=await DeviceMotionEvent.requestPermission();if(r!=='granted'){sens.pedido=false;return false;}}
+    addEventListener('devicemotion',aoMover);}catch(e){sens.pedido=false;return false;}
+  return true;
+}
+$('zeraLean').onclick=async()=>{
+  const ok=await ativaSensor();if(!ok){toast('Sensor de movimento não liberado. Toque de novo e permita o acesso.');return;}
+  setTimeout(()=>{
+    if(!sens.g){toast('Sensor de movimento indisponível neste aparelho');return;}
+    sens.g0=sens.g.slice();sens.f=eixoFrente(sens.g0);store.set('rumo_g0',sens.g0);
+    sens.fus=0;sens.lh=0;sens.corr=0;lean=0;leanMax=[0,0];pintaLean();
+    toast('Inclinação zerada. A partir de agora conta desta posição.');},sens.ok?50:600);
+};
 function pintaLean(){
   const L=$('gLean'),a=Math.round(lean),ab=Math.abs(a);
   L.querySelector('.gneedle').style.transform=`rotate(${Math.max(-60,Math.min(60,lean))}deg)`;
