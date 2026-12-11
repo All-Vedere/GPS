@@ -382,7 +382,7 @@ function onPos(p,spd,hd,acc){
     const at=store.get('rumo_ativa',null);
     if(at&&Date.now()-at.t<3*3600e3&&modo==='idle'){escolher(at.p,at.nome);toast('Navegação interrompida. Toque em Iniciar para retomar.');}}
   if(pendente&&modo!=='nav'){const q=pendente;pendente=null;escolher(q.p,q.nome);}
-  const kmh=Math.round(vel*3.6);checaLimite(kmh);calcLean();pintaLean();
+  const kmh=Math.round(vel*3.6*FATOR_PAINEL);checaLimite(kmh);calcLean();pintaLean();
   let alvo=p;
   if(modo==='nav'&&rota){const sp=navegar(acc||10);if(sp)alvo=sp;}
   else if(modo==='nav'&&livre){
@@ -797,7 +797,7 @@ async function recalcular(){
 function encerrar(){
   if(sim){clearInterval(sim);sim=null;}
   if(livre){clearInterval(livre.relogio);const km=(livre.m/1000).toFixed(1).replace('.',','),min=Math.round((Date.now()-livre.t0)/60000);
-    toast(`Passeio: ${km} km em ${min} min · máx ${Math.round(livre.vmax*3.6)} km/h`);livre=null;}
+    toast(`Passeio: ${km} km em ${min} min · máx ${Math.round(livre.vmax*3.6*FATOR_PAINEL)} km/h`);livre=null;}
   if(gKmMax)montaGM();
   clearInterval(transT);store.set('rumo_ativa',null);document.body.classList.remove('nav','over');lim={v:null,at:null,t:0,busy:false,st:null};limWays=null;pintaLimite();$('gMan').classList.remove('alerta');modo='idle';rota=null;dest=null;desenhar();pin.remove();soltarTela();
   $('man').classList.add('hide');$('bwrap').classList.remove('hide');mostrar('idle');seguir=true;camera(true);
@@ -895,27 +895,38 @@ function montaGM(){gM=mostrador($('gMan'),{max:500,step:25,lbl:250,red:[0,20],bi
 montaGM();
 /* velocímetro a cada quadro: usa a última velocidade + a aceleração até a próxima leitura (no máx. 1 s) */
 let kmhMostrado=-1;
+const FATOR_PAINEL=1.06;   /* mostra ~6% a mais, como o velocímetro da moto (60 real → 64 no painel) */
 /* ---------- velocímetro: acelerômetro preenche o intervalo entre leituras do GPS ---------- */
 const va={sinal:store.get('rumo_asinal',1),conf:store.get('rumo_aconf',0),lp:0,vies:0,v:0,ok:false};
 function acelFrente(ac,dt){
   if(!ac||ac.x==null||!sens.f||!dt)return;
   const a=v3.dot([ac.x,ac.y,ac.z],sens.f)*va.sinal;
-  va.lp=va.lp*.88+a*.12;                                           /* tira a vibração do motor */
-  if(vel>0&&va.ok){va.v+=(va.lp-va.vies)*dt;va.v=Math.max(0,Math.max(vel-5,Math.min(vel+5,va.v)));}
+  va.lp=va.lp*.96+a*.04;                                           /* filtro forte: tira a vibração do motor */
+  if(vel>0&&va.ok){va.v+=acUtil()*dt;va.v=Math.max(0,Math.max(vel-2.5,Math.min(vel+2.5,va.v)));}
 }
+/* só usa o sensor quando a aceleração é clara (arrancada/frenagem); em velocidade constante fica só o GPS */
+function acUtil(){const x=va.lp-va.vies,z=.6;return Math.abs(x)<z?0:x-Math.sign(x)*z;}
 function acelNaLeitura(){                                          /* chamado a cada leitura do GPS */
   if(!sens.ativo||vel<=0){va.v=vel;return;}
   if(Math.abs(velA)>.8&&Math.abs(va.lp)>.4){va.conf+=Math.sign(velA)===Math.sign(va.lp)?1:-1;
     if(va.conf<-5){va.sinal*=-1;va.conf=0;va.lp=-va.lp;store.set('rumo_asinal',va.sinal);}
     va.conf=Math.min(10,va.conf);store.set('rumo_aconf',va.conf);}
   va.ok=va.conf>=3;
-  va.vies+=((va.lp-velA)-va.vies)*.08;va.vies=Math.max(-1.5,Math.min(1.5,va.vies));   /* desvio do sensor */
-  va.v=vel+(va.ok?Math.max(-3,Math.min(3,(va.lp-va.vies)*.8)):0);               /* compensa o atraso do GPS */
+  if(Math.abs(velA)<.5)va.vies+=(va.lp-va.vies)*.1;               /* em velocidade constante aprende o desvio do sensor */
+  va.vies=Math.max(-1.5,Math.min(1.5,va.vies));
+  va.v=vel+(va.ok?Math.max(-1.5,Math.min(1.5,acUtil()*.6)):0);    /* compensa o atraso do GPS */
 }
-(function velLoop(){
-  const t=Math.min(1,(performance.now()-velT)/1000);
-  let v=vel>0?((va.ok&&sens.ativo&&performance.now()-sens.ultEv<500)?va.v:Math.max(0,vel+velA*t)):0;const k=Math.round(v*3.6);
-  if(k!==kmhMostrado){try{gS.set(v*3.6,String(k));kmhMostrado=k;}catch(e){}}
+/* ponteiro e número deslizam até o valor (sem pulos): passam por todos os números no caminho */
+let velMostra=0,velQ=0,velAgPont=-1;
+(function velLoop(now){
+  now=now||performance.now();const dt=velQ?Math.min(.1,(now-velQ)/1000):0;velQ=now;
+  const t=Math.min(1,(now-velT)/1000),sensOk=va.ok&&sens.ativo&&now-sens.ultEv<500;
+  const alvo=vel>0?(sensOk?va.v:Math.max(0,vel+Math.max(-1.5,Math.min(1.5,velA*t*.6)))):0;
+  velMostra+=(alvo-velMostra)*(1-Math.exp(-dt/.35));
+  if(vel===0&&velMostra<.15)velMostra=0;
+  const kmh=velMostra*3.6*FATOR_PAINEL;let k=kmhMostrado;
+  if(kmhMostrado<0||Math.abs(kmh-kmhMostrado)>=.65||(alvo===0&&kmh<.5))k=Math.round(kmh);   /* não fica trocando 59/60 */
+  if(k!==kmhMostrado||Math.abs(kmh-velAgPont)>.15){try{gS.set(kmh,String(k));kmhMostrado=k;velAgPont=kmh;}catch(e){}}
   requestAnimationFrame(velLoop);
 })();
 /* modo rodar livre: mostrador de km rodados no lugar da manobra */
@@ -927,7 +938,7 @@ function pintaLivre(){
   const min=Math.floor((Date.now()-livre.t0)/60000),tp=Math.floor(min/60)+':'+String(min%60).padStart(2,'0');
   gM.set(km,km.toFixed(1).replace('.',','));gM.sub('km rodados · '+tp);
   $('nc').textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-  $('nr').textContent=tp+' · máx '+Math.round(livre.vmax*3.6)+' km/h';
+  $('nr').textContent=tp+' · máx '+Math.round(livre.vmax*3.6*FATOR_PAINEL)+' km/h';
 }
 function iniciarLivre(){
   ativaSensor();
