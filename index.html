@@ -897,15 +897,16 @@ montaGM();
 let kmhMostrado=-1;
 const FATOR_PAINEL=1.06;   /* mostra ~6% a mais, como o velocímetro da moto (60 real → 64 no painel) */
 /* ---------- velocímetro: acelerômetro preenche o intervalo entre leituras do GPS ---------- */
-const va={sinal:store.get('rumo_asinal',1),conf:store.get('rumo_aconf',0),lp:0,vies:0,v:0,ok:false};
+const va={buf:[],int:0,base:0,sinal:store.get('rumo_asinal',1),conf:store.get('rumo_aconf',0),lp:0,vies:0,v:0,ok:false};
 function acelFrente(ac,dt){
   if(!ac||ac.x==null||!sens.f||!dt)return;
   const a=v3.dot([ac.x,ac.y,ac.z],sens.f)*va.sinal;
-  va.lp=va.lp*.96+a*.04;                                           /* filtro forte: tira a vibração do motor */
-  if(vel>0&&va.ok){va.v+=acUtil()*dt;va.v=Math.max(0,Math.max(vel-2.5,Math.min(vel+2.5,va.v)));}
+  va.lp=va.lp*.93+a*.07;                                           /* filtro forte: tira a vibração do motor */
+  const u=acUtil(),ag=performance.now();va.buf.push([ag,u*dt]);while(va.buf.length&&ag-va.buf[0][0]>3000)va.buf.shift();
+  va.int+=u*dt;                                                    /* soma o que mudou desde a última leitura do GPS */
 }
 /* só usa o sensor quando a aceleração é clara (arrancada/frenagem); em velocidade constante fica só o GPS */
-function acUtil(){const x=va.lp-va.vies,z=.6;return Math.abs(x)<z?0:x-Math.sign(x)*z;}
+function acUtil(){const x=va.lp-va.vies,z=.4;return Math.abs(x)<z?0:x-Math.sign(x)*z;}
 function acelNaLeitura(){                                          /* chamado a cada leitura do GPS */
   if(!sens.ativo||vel<=0){va.v=vel;return;}
   if(Math.abs(velA)>.8&&Math.abs(va.lp)>.4){va.conf+=Math.sign(velA)===Math.sign(va.lp)?1:-1;
@@ -914,15 +915,19 @@ function acelNaLeitura(){                                          /* chamado a 
   va.ok=va.conf>=3;
   if(Math.abs(velA)<.5)va.vies+=(va.lp-va.vies)*.1;               /* em velocidade constante aprende o desvio do sensor */
   va.vies=Math.max(-1.5,Math.min(1.5,va.vies));
-  va.v=vel+(va.ok?Math.max(-1.5,Math.min(1.5,acUtil()*.6)):0);    /* compensa o atraso do GPS */
+  /* a leitura do GPS descreve ~0,8 s atrás: soma o que o sensor mediu desde então */
+  const ag=performance.now();let atras=0;for(const [tt,dv] of va.buf)if(ag-tt<=800)atras+=dv;
+  va.base=vel+(va.ok?atras:0);va.int=0;
 }
 /* ponteiro e número deslizam até o valor (sem pulos): passam por todos os números no caminho */
 let velMostra=0,velQ=0,velAgPont=-1;
 (function velLoop(now){
   now=now||performance.now();const dt=velQ?Math.min(.1,(now-velQ)/1000):0;velQ=now;
   const t=Math.min(1,(now-velT)/1000),sensOk=va.ok&&sens.ativo&&now-sens.ultEv<500;
-  const alvo=vel>0?(sensOk?va.v:Math.max(0,vel+Math.max(-1.5,Math.min(1.5,velA*t*.6)))):0;
-  velMostra+=(alvo-velMostra)*(1-Math.exp(-dt/.35));
+  /* GPS chega ~1 s atrasado: projeta a velocidade para "agora" usando a aceleração (sensor; sem sensor, a do próprio GPS) */
+  const alvo=vel<=0?0:sensOk?Math.max(0,Math.max(vel-5,Math.min(vel+5,va.base+va.int)))
+    :Math.max(0,vel+Math.max(-1.5,Math.min(1.2,(Math.abs(velA)<.3?0:velA)*.4*(.5+t))));
+  velMostra+=(alvo-velMostra)*(1-Math.exp(-dt/.12));
   if(vel===0&&velMostra<.15)velMostra=0;
   const kmh=velMostra*3.6*FATOR_PAINEL;let k=kmhMostrado;
   if(kmhMostrado<0||Math.abs(kmh-kmhMostrado)>=.65||(alvo===0&&kmh<.5))k=Math.round(kmh);   /* não fica trocando 59/60 */
